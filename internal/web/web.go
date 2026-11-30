@@ -11,6 +11,7 @@ import (
 	"example.com/site-observatory/internal/monitor"
 	"example.com/site-observatory/internal/notify"
 	"example.com/site-observatory/internal/storage"
+	"example.com/site-observatory/internal/version"
 	"fmt"
 	"html/template"
 	"log"
@@ -82,7 +83,7 @@ func New(db *storage.DB, a *auth.Manager, c monitor.Checker, n *notify.Telegram)
 	s.routes()
 	return s, nil
 }
-func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"percent": func(x, y int) string {
+func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"appVersion": func() string { return version.Current }, "percent": func(x, y int) string {
 		if y == 0 {
 			return "0"
 		}

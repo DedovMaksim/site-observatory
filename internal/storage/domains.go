@@ -170,7 +170,7 @@ func (d *DB) QueueDomainAlerts(ctx context.Context,now time.Time)error{
   if n>0 {
    status:=fmt.Sprintf("⚠️ До окончания регистрации домена %s осталось %d дн.",v.Domain,v.DaysLeft)
    if level=="EXPIRED"{status=fmt.Sprintf("🔴 Срок регистрации домена %s наступил или прошёл.",v.Domain)}
-   message:=status+"\nДата: "+v.EffectiveDate+"\nИсточник: "+v.Source
+   message:=status+"\nДата: "+notificationDate(v.EffectiveDate)+"\nИсточник: "+notificationSource(v.Source)
    _,e=tx.ExecContext(ctx,`INSERT INTO telegram_outbox(message,next_attempt_at) VALUES(?,?)`,message,now.UTC().Format(time.RFC3339))
    if e!=nil{tx.Rollback();return e}
   }

@@ -75,7 +75,7 @@ func updatePageAlerts(ctx context.Context, tx *sql.Tx, monitorID int64, old, cur
   }
   if !kind.Issue {
    if state=="ACTIVE" && notified==1 {
-    message:=fmt.Sprintf("🟢 Site Observatory: SEO-проблема устранена\nСайт: %s\nСтраница: %s\nПроверка: %s",name,current.URL,kind.Name)
+    message:=fmt.Sprintf("🟢 Site Observatory: SEO-проблема устранена\nСайт: %s\nСтраница: %s\nПроверка: %s",name,current.URL,kind.Description)
     if err=enqueueSitemapAlert(ctx,tx,message);err!=nil{return err}
    }
    if _,err=tx.ExecContext(ctx,`DELETE FROM page_audit_alerts WHERE monitor_id=? AND url=? AND kind=?`,monitorID,current.URL,kind.Name);err!=nil{return err}
