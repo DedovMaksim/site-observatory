@@ -91,7 +91,11 @@ func dailyReportLines(ctx context.Context, tx *sql.Tx, now time.Time, publicURL 
 	lines=append(lines,"","📈 За последние 24 часа")
 	if avg.Valid {lines=append(lines,fmt.Sprintf("Средний Uptime (по проверкам): %.2f%%",avg.Float64))} else {lines=append(lines,"Uptime: пока нет данных.")}
 	lines=append(lines,fmt.Sprintf("Новых инцидентов: %d",started),fmt.Sprintf("Устранено: %d",resolved),fmt.Sprintf("Активных инцидентов: %d",active))
-	lines=append(lines,"","🔴 Недоступные сайты")
+	var transient,mass int
+ if err=tx.QueryRowContext(ctx,`SELECT COUNT(*) FROM transient_failures WHERE recovered_at>=? AND recovered_at<=?`,since,until).Scan(&transient);err!=nil{return nil,err}
+ if err=tx.QueryRowContext(ctx,`SELECT COUNT(*) FROM mass_failures WHERE started_at<=? AND (ended_at='' OR ended_at>=?)`,until,since).Scan(&mass);err!=nil{return nil,err}
+ lines=append(lines,fmt.Sprintf("Кратковременных сбоев: %d",transient),fmt.Sprintf("Возможных массовых сбоев: %d",mass))
+ lines=append(lines,"","🔴 Недоступные сайты")
 	if len(unavailable)==0 {lines=append(lines,"Нет.")} else {lines=append(lines,unavailable...)}
 	lines=append(lines,"","🟠 Медленные сайты")
 	if len(slowSites)==0 {lines=append(lines,"Нет.")} else {lines=append(lines,slowSites...)}

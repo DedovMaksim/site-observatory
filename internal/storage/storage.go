@@ -48,6 +48,7 @@ func Open(path string) (*DB, error) {
 	}
 	s := &DB{db}
 	if err := s.Migrate(); err != nil { db.Close(); return nil,err }
+ if err := s.MigrateFailureAnalysis(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateSlowMonitoring(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateCheckTiming(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateTelegram(); err != nil { db.Close(); return nil,err }
@@ -184,14 +185,16 @@ func (d *DB) Record(ctx context.Context, id int64, c Check) error {
 	}
 	defer tx.Rollback()
 	var status, name, targetURL string
-	var failures, successes int
-	e = tx.QueryRowContext(ctx, `SELECT status,failures,successes,name,url FROM monitors WHERE id=?`, id).Scan(&status, &failures, &successes, &name, &targetURL)
+	var failures, successes, enabled int
+	e = tx.QueryRowContext(ctx, `SELECT status,failures,successes,name,url,enabled FROM monitors WHERE id=?`, id).Scan(&status, &failures, &successes, &name, &targetURL, &enabled)
 	if errors.Is(e, sql.ErrNoRows) {
 		return nil
 	}
 	if e != nil {
 		return e
 	}
+	if enabled==0 {return nil}
+	previousFailures:=failures
 	ok := 0
 	if c.Success {
 		ok = 1
@@ -232,6 +235,9 @@ func (d *DB) Record(ctx context.Context, id int64, c Check) error {
 		if e != nil {
 			return e
 		}
+	}
+	if c.Success && previousFailures>0 && previousFailures<3 && status=="UP" {
+		if e=recordTransient(ctx,tx,id,previousFailures,c.CheckedAt);e!=nil{return e}
 	}
 	if e=recordSlow(ctx,tx,id,name,targetURL,next,c);e!=nil{return e}
 	return tx.Commit()

@@ -41,6 +41,8 @@ type view struct {
 	Checks                      []storage.Check
 	Incidents                   []storage.Incident
 	ActiveIncidents             int
+	TransientFailures []storage.TransientFailure
+	MassFailures []storage.MassFailure
 	Up, Down, Unknown           int
 	Editing                     bool
 	Telegram                    storage.TelegramSettings
@@ -379,7 +381,11 @@ func (s *Server) incidents(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, e.Error(), 500)
 		return
 	}
-	s.render(w, r, "incidents.html", view{Title: "Инциденты", Incidents: list})
+	transient,e:=s.DB.TransientFailures(100)
+ if e!=nil{http.Error(w,"database error",500);return}
+ mass,e:=s.DB.MassFailures(50)
+ if e!=nil{http.Error(w,"database error",500);return}
+ s.render(w, r, "incidents.html", view{Title: "Инциденты", Incidents: list, TransientFailures:transient, MassFailures:mass})
 }
 func (s *Server) apiStatus(w http.ResponseWriter, r *http.Request) {
 	list, e := s.DB.Monitors()
