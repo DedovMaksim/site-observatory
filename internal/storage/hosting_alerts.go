@@ -1,0 +1,108 @@
+package storage
+
+import (
+ "context"
+ "database/sql"
+ "fmt"
+ "time"
+ "sort"
+)
+
+type hostingExpiry struct {
+ Scope string
+ ID int64
+ Name, Date, Error string
+ Days int
+ Count int
+ Known bool
+}
+
+func hostingExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpiry,error){
+ out:=[]hostingExpiry{}
+ rows,e:=tx.QueryContext(ctx,`SELECT s.id,a.provider,a.name,s.name,s.manual_expiry,COUNT(m.monitor_id)
+ FROM hosting_services s JOIN hosting_accounts a ON a.id=s.account_id JOIN monitor_hosting m ON m.service_id=s.id
+ GROUP BY s.id ORDER BY s.id`)
+ if e!=nil{return nil,e}
+ for rows.Next(){
+  var x hostingExpiry;var provider,account,service string
+  if e=rows.Scan(&x.ID,&provider,&account,&service,&x.Date,&x.Count);e!=nil{rows.Close();return nil,e}
+  x.Scope="manual";x.Name=fmt.Sprintf("%s — %s / %s (#%d)",provider,account,service,x.ID)
+  s:=HostingService{ManualExpiry:x.Date};s.Calculate(now);x.Known=s.HasDate;x.Days=s.DaysLeft
+  out=append(out,x)
+ }
+ e=rows.Err();rows.Close();if e!=nil{return nil,e}
+ rows,e=tx.QueryContext(ctx,`SELECT a.id,a.name,b.days,b.checked_at,b.last_error,COUNT(DISTINCT m.monitor_id)
+ FROM hosting_billing b JOIN hosting_accounts a ON a.id=b.account_id JOIN hosting_services s ON s.account_id=a.id AND s.kind='shared'
+ JOIN monitor_hosting m ON m.service_id=s.id WHERE a.provider='beget' GROUP BY a.id ORDER BY a.id`)
+ if e!=nil{return nil,e}
+ for rows.Next(){
+  var x hostingExpiry;var name,checked string
+  if e=rows.Scan(&x.ID,&name,&x.Days,&checked,&x.Error,&x.Count);e!=nil{rows.Close();return nil,e}
+  x.Scope="beget";x.Name=fmt.Sprintf("Beget — %s (#%d)",name,x.ID)
+  stamp,err:=time.Parse(time.RFC3339,checked)
+  if err!=nil||stamp.After(now)||now.Sub(stamp)>36*time.Hour||x.Error!=""{
+   if x.Error==""{x.Error="Данные API устарели"}
+  }else{x.Known=true}
+  out=append(out,x)
+ }
+ e=rows.Err();rows.Close();if e!=nil{return nil,e}
+ return out,nil
+}
+
+func hostingThreshold(days int)int{
+ switch{case days<=0:return 0;case days<=1:return 1;case days<=7:return 7;case days<=14:return 14;case days<=30:return 30;default:return 31}
+}
+
+func hostingReportLines(ctx context.Context,tx *sql.Tx,now time.Time)([]string,error){
+ values,e:=hostingExpiries(ctx,tx,now);if e!=nil{return nil,e}
+ sort.SliceStable(values,func(i,j int)bool{return values[i].Days<values[j].Days})
+ lines:=[]string{"","🏠 Хостинг: сроки оплаты и прогноз блокировки"}
+ n:=0
+ for _,v:=range values{
+  if v.Error!=""{lines=append(lines,fmt.Sprintf("⚠️ %s — %s",v.Name,v.Error));n++;continue}
+  if !v.Known{
+   if v.Scope=="manual"{lines=append(lines,fmt.Sprintf("• %s — дата оплаты не указана",v.Name));n++}
+   continue
+  }
+  if v.Days>30{continue}
+  label:=expiryLabel(v.Days)
+  if v.Scope=="beget"{label=fmt.Sprintf("прогноз Beget: %d дн. до блокировки (на момент проверки)",v.Days)}else{label+=" ("+notificationDate(v.Date)+")"}
+  lines=append(lines,fmt.Sprintf("%s %s — %s; сайтов: %d",expiryIcon(v.Days),v.Name,label,v.Count));n++
+ }
+ if n==0{lines=append(lines,"Нет услуг с близким сроком оплаты или проблемами синхронизации.")}
+ return lines,nil
+}
+
+// Alert state and durable outbox are committed together. Manual dates define
+// cycles; API forecasts reset only when a fresh reading returns above 30 days.
+// A fluctuating balance near a threshold does not generate repeated alerts.
+func(d *DB) QueueHostingAlerts(ctx context.Context,now time.Time,relay bool)error{
+ tx,e:=d.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
+ var enabled int;var chat,token string
+ if e=tx.QueryRowContext(ctx,`SELECT enabled,chat_id,token_ciphertext FROM telegram_settings WHERE id=1`).Scan(&enabled,&chat,&token);e!=nil{return e}
+ if enabled!=1||(!relay&&(chat==""||token=="")){return nil}
+ values,e:=hostingExpiries(ctx,tx,now);if e!=nil{return e}
+ for _,v:=range values{
+  if !v.Known{continue}
+  level:=hostingThreshold(v.Days)
+  cycle:=v.Date
+  if v.Scope=="beget"{cycle="api"}
+  var prevCycle string;var previous int
+  e=tx.QueryRowContext(ctx,`SELECT cycle,level FROM hosting_alert_state WHERE scope=? AND entity_id=?`,v.Scope,v.ID).Scan(&prevCycle,&previous)
+  if e==sql.ErrNoRows{previous=31}else if e!=nil{return e}
+  if prevCycle!=cycle{previous=31}
+  if level==31{
+   if _,e=tx.ExecContext(ctx,`DELETE FROM hosting_alert_state WHERE scope=? AND entity_id=?`,v.Scope,v.ID);e!=nil{return e}
+   continue
+  }
+  if level>=previous{continue}
+  label:=expiryLabel(v.Days)
+  if v.Scope=="beget"{label=fmt.Sprintf("Прогноз Beget: %d дн. до блокировки (по последней проверке)",v.Days)}else{label="Оплачен до: "+notificationDate(v.Date)+"; "+label}
+  msg:=fmt.Sprintf("%s Site Observatory — хостинг\n%s\n%s\nСвязанных сайтов: %d",expiryIcon(v.Days),v.Name,label,v.Count)
+  for _,part:=range splitDailyReport([]string{msg}){
+   if _,e=tx.ExecContext(ctx,`INSERT INTO telegram_outbox(message,next_attempt_at) VALUES(?,?)`,part,now.UTC().Format(time.RFC3339));e!=nil{return e}
+  }
+  if _,e=tx.ExecContext(ctx,`INSERT INTO hosting_alert_state(scope,entity_id,cycle,level) VALUES(?,?,?,?) ON CONFLICT(scope,entity_id) DO UPDATE SET cycle=excluded.cycle,level=excluded.level`,v.Scope,v.ID,cycle,level);e!=nil{return e}
+ }
+ return tx.Commit()
+}
