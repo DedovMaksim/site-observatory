@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.9.3 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.9.4 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -203,7 +203,7 @@ go build ./cmd/mcp
 
 GitHub Actions runs static checks, race-enabled tests and cross-builds for Windows AMD64, Linux AMD64 and Linux ARM64. **Passing CI does not replace production smoke tests.**
 
-The project is currently an evolving **v0.9.3 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
+The project is currently an evolving **v0.9.4 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
 
 ## Author and licensing
 
@@ -247,7 +247,7 @@ Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DA
 - Upgrading from v0.9.1/v0.9.2 creates additive SQLite tables automatically. Preserve the existing database, keys and environment. The first daily report may be queued immediately after startup if today's scheduled time has passed. Test on a database copy and keep a verified offline backup before deployment.
 - CI artifacts now include a SHA-256 checksum for the actual executable. Use that checksum (not the ZIP digest) with the update script.
 
-## Hosting monitoring (experimental)
+## Hosting monitoring (v0.9.4 Beta)
 
 Open a monitor's Hosting section. Create a provider/account/service or attach an existing service. Multiple sites may share a service; separate customer accounts remain separate even with the same provider. DNS suggestions are advisory, not proof of hosting ownership. Enter an optional manual paid-until date; clearing it removes the date for all sites linked to that service.
 
