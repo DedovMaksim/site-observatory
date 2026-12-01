@@ -1,0 +1,73 @@
+package hostingwatch
+
+import (
+ "context"
+ "errors"
+ "os"
+ "path/filepath"
+ "sync"
+ "time"
+ "example.com/site-observatory/internal/hosting"
+ "example.com/site-observatory/internal/storage"
+)
+
+type Runner struct {
+ db *storage.DB
+ vault *hosting.Vault
+ api *hosting.Beget
+ mu sync.Mutex
+}
+func New(db *storage.DB,dir string)(*Runner,error){
+ if _,e:=os.Stat(filepath.Join(dir,"hosting.key"));os.IsNotExist(e){
+  var count int
+  if e=db.QueryRow("SELECT COUNT(*) FROM hosting_billing").Scan(&count);e!=nil{return nil,e}
+  if count>0{return nil,errors.New("hosting.key missing; restore matching key from backup")}
+ }else if e!=nil{return nil,e}
+ v,e:=hosting.OpenVault(dir);if e!=nil{return nil,e}
+ return &Runner{db:db,vault:v,api:hosting.NewBeget()},nil
+}
+func(r *Runner) Connect(ctx context.Context,a storage.HostingAccount,password string)error{
+ r.mu.Lock();defer r.mu.Unlock()
+ info,e:=r.api.Account(ctx,a.Login,password);if e!=nil{return e}
+ cipher,e:=r.vault.Seal(a.ID,password);if e!=nil{return e}
+ return r.db.ConnectHostingBilling(a.ID,cipher,info.Plan,info.Balance,info.DaysToBlock,time.Now())
+}
+func(r *Runner) Disconnect(id int64)error{
+ r.mu.Lock();defer r.mu.Unlock()
+ return r.db.DisconnectHostingBilling(id)
+}
+func(r *Runner) Refresh(ctx context.Context,id int64)error{
+ r.mu.Lock();defer r.mu.Unlock()
+ c,e:=r.db.HostingCredential(id);if e!=nil{return e}
+ pass,e:=r.vault.Unseal(id,c.Ciphertext)
+ if e!=nil{_ = r.db.SaveHostingRefresh(c,"",0,0,time.Now(),true);return e}
+ info,e:=r.api.Account(ctx,c.Login,pass)
+ if e!=nil{_ = r.db.SaveHostingRefresh(c,"",0,0,time.Now(),true);return e}
+ return r.db.SaveHostingRefresh(c,info.Plan,info.Balance,info.DaysToBlock,time.Now(),false)
+}
+func(r *Runner) Run(ctx context.Context){
+ ticker:=time.NewTicker(time.Minute);defer ticker.Stop()
+ for {
+  ids,e:=r.db.DueHostingAccounts(time.Now())
+  if e==nil{for _,id:=range ids{if ctx.Err()!=nil{return};_ = r.Refresh(ctx,id)}}
+  select{case <-ctx.Done():return;case <-ticker.C:}
+ }
+}
+
+func(r *Runner) Matches(ctx context.Context,aid,sid int64)([]Match,error){
+ r.mu.Lock()
+ c,e:=r.db.HostingCredential(aid)
+ if e!=nil{r.mu.Unlock();return nil,e}
+ pass,e:=r.vault.Unseal(aid,c.Ciphertext)
+ if e!=nil{r.mu.Unlock();return nil,e}
+ names,e:=r.api.Domains(ctx,c.Login,pass)
+ r.mu.Unlock()
+ if e!=nil{return nil,e}
+ monitors,e:=r.db.Monitors();if e!=nil{return nil,e}
+ matches:=MatchDomains(names,monitors)
+ for i:=range matches{
+  bindings,e:=r.db.HostingForMonitor(matches[i].ID);if e!=nil{return nil,e}
+  for _,b:=range bindings{if b.Service.ID==sid{matches[i].Linked=true}else{matches[i].OtherHosting=true}}
+ }
+ return matches,nil
+}

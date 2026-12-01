@@ -126,7 +126,9 @@ func dailyReportLines(ctx context.Context, tx *sql.Tx, now time.Time, publicURL 
 	}
 	err=rows.Err();rows.Close();if err!=nil{return nil,err}
 	if n==0{lines=append(lines,"Нет известных сертификатов с близким сроком окончания.")}
-	if publicURL!=""{lines=append(lines,"","🔗 Панель мониторинга",publicURL)}
+	hostingLines,e:=hostingReportLines(ctx,tx,now);if e!=nil{return nil,e}
+ lines=append(lines,hostingLines...)
+ if publicURL!=""{lines=append(lines,"","🔗 Панель мониторинга",publicURL)}
 	return lines,nil
 }
 

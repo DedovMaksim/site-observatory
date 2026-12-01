@@ -110,6 +110,7 @@ func (t *Telegram) Test(ctx context.Context) error {
 }
 func (t *Telegram) Run(ctx context.Context) {
  go t.runDailyReports(ctx)
+ go t.runHostingAlerts(ctx)
  tick:=time.NewTicker(5*time.Second);defer tick.Stop()
  for {
   select {case <-ctx.Done():return;case <-tick.C:t.process(ctx)}

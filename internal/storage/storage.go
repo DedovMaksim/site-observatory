@@ -48,6 +48,7 @@ func Open(path string) (*DB, error) {
 	}
 	s := &DB{db}
 	if err := s.Migrate(); err != nil { db.Close(); return nil,err }
+ if err := s.MigrateHosting(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateObservation(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateFailureAnalysis(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateSlowMonitoring(); err != nil { db.Close(); return nil,err }

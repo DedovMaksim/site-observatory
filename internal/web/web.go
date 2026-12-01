@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"example.com/site-observatory/internal/api"
+ "example.com/site-observatory/internal/hostingwatch"
 	"example.com/site-observatory/internal/auth"
 	"example.com/site-observatory/internal/monitor"
 	"example.com/site-observatory/internal/notify"
@@ -30,6 +31,7 @@ type Server struct {
 	Auth      *auth.Manager
 	Checker   monitor.Checker
 	Notify    *notify.Telegram
+ Hosting *hostingwatch.Runner
 	templates *template.Template
 	mux       *http.ServeMux
 }
@@ -74,6 +76,15 @@ type view struct {
 	PageFilter,PageSearch string
 	PageBefore,PageAfter int
 	PageAlertPending,PageAlertActive int
+ HostingBindings []storage.HostingBinding
+ HostingOptions []storage.HostingBinding
+ HostingError string
+ HostingSuggested string
+ HostingDNS string
+ HostingAPIAvailable bool
+ HostingMatches []hostingwatch.Match
+ HostingMatchService int64
+ HostingMatchDone bool
 }
 
 func New(db *storage.DB, a *auth.Manager, c monitor.Checker, n *notify.Telegram) (*Server, error) {
@@ -116,6 +127,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /monitors/new", s.require(s.newForm))
 	s.mux.HandleFunc("POST /monitors", s.require(s.create))
 	s.mux.HandleFunc("GET /monitors/{id}", s.require(s.detail))
+ s.mux.HandleFunc("POST /monitors/{id}/hosting", s.require(s.hostingChange))
+ s.mux.HandleFunc("POST /monitors/{id}/hosting/detect", s.require(s.hostingDetect))
+ s.mux.HandleFunc("POST /monitors/{id}/hosting/matches", s.require(s.hostingMatches))
 	s.mux.HandleFunc("GET /monitors/{id}/edit", s.require(s.editForm))
 	s.mux.HandleFunc("POST /monitors/{id}/edit", s.require(s.update))
 	s.mux.HandleFunc("POST /monitors/{id}/delete", s.require(s.delete))
@@ -331,6 +345,7 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
  if domain,err:=s.DB.DomainForMonitor(m.ID);err==nil {v.Domain=domain;v.HasDomain=true}
  if sitemapState,err:=s.DB.SitemapForMonitor(m.ID);err==nil{v.Sitemap=sitemapState}
  if robotsState,err:=s.DB.RobotsForMonitor(m.ID);err==nil{v.Robots=robotsState}
+ s.loadHosting(&v)
  s.render(w,r,"detail.html",v)
 }
 func (s *Server) editForm(w http.ResponseWriter, r *http.Request) {
