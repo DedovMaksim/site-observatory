@@ -57,6 +57,23 @@ func hostingReportLines(ctx context.Context,tx *sql.Tx,now time.Time)([]string,e
  values,e:=hostingExpiries(ctx,tx,now);if e!=nil{return nil,e}
  sort.SliceStable(values,func(i,j int)bool{return values[i].Days<values[j].Days})
  lines:=[]string{"","🏠 Хостинг: сроки оплаты и прогноз блокировки"}
+ var accounts,services,sites int
+ e=tx.QueryRowContext(ctx,`SELECT COUNT(DISTINCT s.account_id),COUNT(DISTINCT s.id),COUNT(DISTINCT m.monitor_id) FROM hosting_services s JOIN monitor_hosting m ON m.service_id=s.id`).Scan(&accounts,&services,&sites)
+ if e!=nil{return nil,e}
+ type counts struct{ safe,warning,soon,critical,unknown int }
+ var manual,api counts
+ apiAccounts:=0
+ for _,v:=range values{
+  c:=&manual
+  if v.Scope=="beget"{c=&api;apiAccounts++}
+  switch{case !v.Known:c.unknown++;case v.Days>30:c.safe++;case v.Days>7:c.warning++;case v.Days>1:c.soon++;default:c.critical++}
+ }
+ lines=append(lines,fmt.Sprintf("Аккаунтов: %d · услуг: %d · сайтов: %d",accounts,services,sites),
+ fmt.Sprintf("Аккаунтов с API Beget: %d",apiAccounts),
+ fmt.Sprintf("Ручные даты: указано %d из %d услуг",services-manual.unknown,services))
+ summary:=func(name string,c counts)string{return fmt.Sprintf("%s: 🟢 >30: %d · 🟡 8–30: %d · 🟠 2–7: %d · 🔴 ≤1: %d · ⚪ нет данных: %d",name,c.safe,c.warning,c.soon,c.critical,c.unknown)}
+ lines=append(lines,summary("Ручные сроки (услуги)",manual),summary("Прогноз Beget (аккаунты)",api),"","Ближайшие сроки и проблемы:")
+
  n:=0
  for _,v:=range values{
   if v.Error!=""{lines=append(lines,fmt.Sprintf("⚠️ %s — %s",v.Name,v.Error));n++;continue}
