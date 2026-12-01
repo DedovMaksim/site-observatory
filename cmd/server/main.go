@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"example.com/site-observatory/internal/auth"
+ "example.com/site-observatory/internal/hostingwatch"
 	"example.com/site-observatory/internal/config"
 	"example.com/site-observatory/internal/diagnostics"
 	"example.com/site-observatory/internal/domainwatch"
@@ -64,7 +65,9 @@ func main() {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	go scheduler.New(db, checker).Run(ctx)
+	hostingRunner,err:=hostingwatch.New(db,cfg.DataDir)
+ if err!=nil{log.Print("Hosting API unavailable: cannot open credential vault")}else{app.Hosting=hostingRunner;go hostingRunner.Run(ctx)}
+ go scheduler.New(db, checker).Run(ctx)
 	go diagnostics.NewRunner(db).Run(ctx)
 	go domainwatch.NewRunner(db).Run(ctx)
 	go sitemapwatch.New(db).Run(ctx)

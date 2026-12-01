@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"example.com/site-observatory/internal/api"
+ "example.com/site-observatory/internal/hostingwatch"
 	"example.com/site-observatory/internal/auth"
 	"example.com/site-observatory/internal/monitor"
 	"example.com/site-observatory/internal/notify"
@@ -30,6 +31,7 @@ type Server struct {
 	Auth      *auth.Manager
 	Checker   monitor.Checker
 	Notify    *notify.Telegram
+ Hosting *hostingwatch.Runner
 	templates *template.Template
 	mux       *http.ServeMux
 }
@@ -79,6 +81,7 @@ type view struct {
  HostingError string
  HostingSuggested string
  HostingDNS string
+ HostingAPIAvailable bool
 }
 
 func New(db *storage.DB, a *auth.Manager, c monitor.Checker, n *notify.Telegram) (*Server, error) {

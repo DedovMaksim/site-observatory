@@ -9,7 +9,13 @@
 <dt>Услуга</dt><dd>{{.Service.Name}} · {{.Service.Kind}}</dd>
 <dt>Оплачен до</dt><dd>{{if .Service.HasDate}}{{.Service.ManualExpiry}} · <span class="domain-status {{if le .Service.DaysLeft 7}}domain-critical{{else if le .Service.DaysLeft 30}}domain-warning{{else}}domain-safe{{end}}">{{if lt .Service.DaysLeft 0}}Срок истёк ({{.Service.DaysLeft}} дн.){{else if eq .Service.DaysLeft 0}}Сегодня{{else}}Осталось {{.Service.DaysLeft}} дн.{{end}}</span>{{else}}Не указано{{end}}</dd>
 <dt>Источник даты</dt><dd>{{if .Service.HasDate}}Вручную{{else}}Нет данных{{end}}</dd>
+{{if .Billing.Connected}}<dt>Тариф Beget</dt><dd>{{.Billing.Plan}}</dd><dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd><dt>Дней до блокировки (на момент проверки)</dt><dd>{{.Billing.Days}}</dd><dt>Последняя успешная синхронизация</dt><dd>{{.Billing.CheckedAt}} UTC</dd>{{if .Billing.LastError}}<dt>Состояние API</dt><dd class="down">{{.Billing.LastError}} · данные могут устареть</dd>{{end}}{{end}}
 </dl>
+{{if and $.HostingAPIAvailable (eq .Account.Provider "beget") (eq .Service.Kind "shared")}}
+<details><summary>Beget API{{if .Billing.Connected}} — подключён{{end}}</summary>
+{{if .Account.Login}}<form method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="api_connect"><input type="hidden" name="account_id" value="{{.Account.ID}}"><label>Отдельный API-пароль <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label><button type="submit">Проверить и подключить / заменить пароль</button></form>{{else}}<p>Для подключения нужен аккаунт с указанным логином.</p>{{end}}
+{{if .Billing.Connected}}<form method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="account_id" value="{{.Account.ID}}"><button name="action" value="api_refresh">Обновить данные</button><button name="action" value="api_disconnect">Отключить API</button></form>{{end}}
+<p class="muted">Баланс и прогноз блокировки относятся ко всему аккаунту. Ручная дата услуги сохраняется отдельно.</p></details>{{end}}
 <form method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="action" value="expiry">
@@ -50,7 +56,7 @@
 <label>Дата окончания оплаты (необязательно) <input type="date" name="expiry"></label>
 <button type="submit">Создать и привязать</button>
 </form></details>
-<p class="muted">API-пароли пока не требуются. Отвязка не удаляет аккаунт или услугу.</p>
+<p class="muted">Для ручного мониторинга API-пароли не требуются. Отвязка не удаляет аккаунт или услугу.</p>
 </section>
 {{end}}
 {{define "hosting-detect.html"}}

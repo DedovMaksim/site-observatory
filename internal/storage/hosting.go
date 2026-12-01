@@ -24,6 +24,7 @@ type HostingService struct {
 type HostingBinding struct {
 	Account HostingAccount
 	Service HostingService
+ Billing HostingBilling
 }
 
 // Credentials will be stored separately when the encrypted API adapter is
@@ -49,6 +50,7 @@ func (d *DB) MigrateHosting() error {
 		PRIMARY KEY(monitor_id,service_id)
 	);
 	CREATE INDEX IF NOT EXISTS idx_monitor_hosting_service ON monitor_hosting(service_id);
+ CREATE TABLE IF NOT EXISTS hosting_billing (account_id INTEGER PRIMARY KEY REFERENCES hosting_accounts(id) ON DELETE CASCADE, ciphertext TEXT NOT NULL, plan TEXT NOT NULL, balance REAL NOT NULL, days INTEGER NOT NULL, checked_at TEXT NOT NULL, attempted_at TEXT NOT NULL, last_error TEXT NOT NULL DEFAULT '');
 	`)
 	return err
 }
