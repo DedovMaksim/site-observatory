@@ -2,6 +2,8 @@ package web
 
 import (
 	"html/template"
+	"bytes"
+	"example.com/site-observatory/internal/version"
  "net/http"
  "net/http/httptest"
  "strings"
@@ -37,10 +39,23 @@ func TestFooterCreditsProjectAuthor(t *testing.T) {
   content, err := assets.ReadFile("templates/layout.html")
   if err != nil { t.Fatal(err) }
   footer := string(content)
-  if !strings.Contains(footer, "https://maksimdedov.ru/") || !strings.Contains(footer, "Максим Дедов") {
+  if !strings.Contains(footer, "https://maksimdedov.ru/") || !strings.Contains(footer, "Maksim Dedov") {
     t.Fatal("footer is missing project author attribution")
   }
   if !strings.Contains(footer, `rel="noopener noreferrer"`) {
     t.Fatal("external author link needs safe rel attributes")
   }
+}
+
+func TestFooterUsesCurrentVersion(t *testing.T) {
+	tpl, err := template.New("base").Funcs(pageTemplateFuncs()).ParseFS(assets, "templates/*.html")
+	if err != nil { t.Fatal(err) }
+	var out bytes.Buffer
+	if err := tpl.ExecuteTemplate(&out, "foot", nil); err != nil { t.Fatal(err) }
+	if !strings.Contains(out.String(), "Site Observatory "+version.Current+" (beta) · Go + SQLite") {
+		t.Fatal("footer must display current application version")
+	}
+	if strings.Contains(out.String(), "Самостоятельное размещение") {
+		t.Fatal("obsolete footer text")
+	}
 }
