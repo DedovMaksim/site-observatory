@@ -120,3 +120,36 @@ func (d *DB) HostingForMonitor(id int64) ([]HostingBinding,error) {
 	}
 	return out,rows.Err()
 }
+
+func (d *DB) HostingServices() ([]HostingBinding,error) {
+ rows,err:=d.Query(`SELECT a.id,a.provider,a.name,a.login,s.id,s.account_id,s.name,s.kind,s.manual_expiry
+ FROM hosting_services s JOIN hosting_accounts a ON a.id=s.account_id ORDER BY a.provider,a.name,a.id,s.name,s.id`)
+ if err!=nil{return nil,err}
+ defer rows.Close()
+ out:=[]HostingBinding{}
+ for rows.Next(){
+  var b HostingBinding
+  if err=rows.Scan(&b.Account.ID,&b.Account.Provider,&b.Account.Name,&b.Account.Login,&b.Service.ID,&b.Service.AccountID,&b.Service.Name,&b.Service.Kind,&b.Service.ManualExpiry);err!=nil{return nil,err}
+  out=append(out,b)
+ }
+ return out,rows.Err()
+}
+
+// Create and attach atomically, so a deleted monitor cannot leave an orphan account.
+func (d *DB) CreateMonitorHosting(monitorID int64,a HostingAccount,s HostingService) error {
+ a.Provider=strings.ToLower(strings.TrimSpace(a.Provider))
+ a.Name=strings.TrimSpace(a.Name)
+ a.Login=strings.TrimSpace(a.Login)
+ s.Name=strings.TrimSpace(s.Name)
+ if a.Provider==""||a.Name==""||s.Name==""{return errors.New("required hosting fields")}
+ tx,err:=d.Begin();if err!=nil{return err}
+ defer tx.Rollback()
+ r,err:=tx.Exec(`INSERT INTO hosting_accounts(provider,name,login) VALUES(?,?,?)`,a.Provider,a.Name,a.Login)
+ if err!=nil{return err}
+ aid,err:=r.LastInsertId();if err!=nil{return err}
+ r,err=tx.Exec(`INSERT INTO hosting_services(account_id,name,kind) VALUES(?,?,?)`,aid,s.Name,s.Kind)
+ if err!=nil{return err}
+ sid,err:=r.LastInsertId();if err!=nil{return err}
+ if _,err=tx.Exec(`INSERT INTO monitor_hosting(monitor_id,service_id) VALUES(?,?)`,monitorID,sid);err!=nil{return err}
+ return tx.Commit()
+}

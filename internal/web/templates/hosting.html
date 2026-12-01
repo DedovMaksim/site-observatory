@@ -1,0 +1,53 @@
+{{define "hosting-panel"}}
+<section class="card" aria-labelledby="hosting-title">
+<div class="cardhead"><h2 id="hosting-title">Хостинг</h2></div>
+{{if .HostingError}}<p class="alert">{{.HostingError}}</p>{{end}}
+{{range .HostingBindings}}
+<dl class="diagnostic-facts">
+<dt>Провайдер</dt><dd>{{.Account.Provider}}</dd>
+<dt>Аккаунт</dt><dd>{{.Account.Name}}{{if .Account.Login}} ({{.Account.Login}}){{end}} · #{{.Account.ID}}</dd>
+<dt>Услуга</dt><dd>{{.Service.Name}} · {{.Service.Kind}}</dd>
+<dt>Оплачен до</dt><dd>{{if .Service.ManualExpiry}}{{.Service.ManualExpiry}}{{else}}Не указано{{end}}</dd>
+</dl>
+<form method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="action" value="unlink">
+<input type="hidden" name="service_id" value="{{.Service.ID}}">
+<button type="submit">Отвязать услугу</button>
+</form>
+{{else}}<p class="muted">Хостинг не привязан.</p>{{end}}
+{{if .HostingSuggested}}<p>Предполагаемый провайдер: <strong>{{.HostingSuggested}}</strong>. DNS не подтверждает размещение сайта.</p>{{else if eq .HostingDNS "cloudflare"}}<p>DNS обслуживает Cloudflare. Исходный хостинг неизвестен.</p>{{end}}
+<form method="post" action="/monitors/{{.Monitor.ID}}/hosting/detect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit">Определить провайдера по DNS</button>
+</form>
+{{if .HostingOptions}}
+<details><summary>Привязать существующую услугу</summary>
+<form method="post" action="/monitors/{{.Monitor.ID}}/hosting">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="action" value="link">
+<label>Услуга <select name="service_id" required>{{range .HostingOptions}}<option value="{{.Service.ID}}">{{.Account.Provider}} — {{.Account.Name}} (#{{.Account.ID}}) — {{.Service.Name}} (#{{.Service.ID}})</option>{{end}}</select></label>
+<button type="submit">Привязать</button>
+</form></details>{{end}}
+<details {{if .HostingSuggested}}open{{end}}><summary>Добавить новый аккаунт и услугу</summary>
+<form method="post" action="/monitors/{{.Monitor.ID}}/hosting">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="action" value="create">
+<label>Провайдер <input name="provider" value="{{.HostingSuggested}}" maxlength="100" required placeholder="Beget"></label>
+<label>Название аккаунта <input name="account" maxlength="150" required></label>
+<label>Логин (необязательно) <input name="login" maxlength="150"></label>
+<label>Название услуги <input name="service" maxlength="150" required></label>
+<label>Тип <select name="kind"><option value="shared">Виртуальный хостинг</option><option value="vps">VPS / VDS</option><option value="dedicated">Выделенный сервер</option><option value="other">Другой</option></select></label>
+<button type="submit">Создать и привязать</button>
+</form></details>
+<p class="muted">API-пароли пока не требуются. Отвязка не удаляет аккаунт или услугу.</p>
+</section>
+{{end}}
+{{define "hosting-detect.html"}}
+{{template "head" .}}
+<p><a href="/monitors/{{.Monitor.ID}}#hosting-title">← Вернуться к сайту</a></p>
+<h1>{{.Title}}</h1>
+{{if and (not .HostingSuggested) (not .HostingDNS) (not .HostingError)}}<p>Провайдер не определён. Укажите его вручную.</p>{{end}}
+{{template "hosting-panel" .}}
+{{template "foot" .}}
+{{end}}
