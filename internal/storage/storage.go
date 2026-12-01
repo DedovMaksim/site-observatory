@@ -48,6 +48,7 @@ func Open(path string) (*DB, error) {
 	}
 	s := &DB{db}
 	if err := s.Migrate(); err != nil { db.Close(); return nil,err }
+ if err := s.MigrateObservation(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateFailureAnalysis(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateSlowMonitoring(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateCheckTiming(); err != nil { db.Close(); return nil,err }
@@ -131,6 +132,7 @@ func (d *DB) CreateMonitor(name, url string, interval, timeout int, enabled bool
 func (d *DB) UpdateMonitor(id int64, name, url string, interval, timeout int, enabled bool, thresholds ...int) error {
 	tx,e:=d.Begin();if e!=nil{return e};defer tx.Rollback()
 	_,e=tx.Exec(`UPDATE monitors SET name=?,url=?,interval_sec=?,timeout_sec=?,enabled=?,status='UNKNOWN',failures=0,successes=0 WHERE id=?`, name, url, interval, timeout, enabled, id);if e!=nil{return e}
+	if _,e=tx.Exec(`INSERT INTO observation_epochs(monitor_id,revision) VALUES(?,2) ON CONFLICT(monitor_id) DO UPDATE SET revision=revision+1`,id);e!=nil{return e}
 	if len(thresholds)>0 { threshold,e:=slowThreshold(thresholds);if e!=nil{return e};if e=setSlowThreshold(tx,id,threshold);e!=nil{return e} } else {if _,e=tx.Exec(`UPDATE slow_monitoring SET active=0,slow_count=0,fast_count=0 WHERE monitor_id=?`,id);e!=nil{return e}}
 	return tx.Commit()
 }
@@ -213,8 +215,9 @@ func (d *DB) Record(ctx context.Context, id int64, c Check) error {
 	}
 	res, e := tx.ExecContext(ctx, `INSERT INTO checks(monitor_id,checked_at,code,latency_ms,success,error) VALUES(?,?,?,?,?,?)`, id, c.CheckedAt, c.Code, c.Latency, ok, c.Error)
 	if e != nil { return e }
+	checkID, err := res.LastInsertId(); if err != nil { return err }
+	if err=recordObservation(ctx,tx,id,checkID);err!=nil{return err}
 	if c.Timing != nil {
-		checkID, err := res.LastInsertId(); if err != nil { return err }
 		if err = insertCheckTiming(ctx, tx, checkID, c.Timing); err != nil { return err }
 	}
 	if _, e = tx.ExecContext(ctx, `UPDATE monitors SET status=?,failures=?,successes=?,last_code=?,last_latency=?,last_error=?,last_checked=? WHERE id=?`, next, failures, successes, c.Code, c.Latency, c.Error, c.CheckedAt, id); e != nil {

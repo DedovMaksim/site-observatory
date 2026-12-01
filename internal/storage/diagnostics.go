@@ -26,6 +26,11 @@ type UptimeStats struct {
  Successful int
  AvgLatency int64
  Uptime float64
+ ObservedSeconds int64 `json:"observed_seconds"`
+ AvailableSeconds int64 `json:"available_seconds"`
+ WindowSeconds int64 `json:"window_seconds"`
+ TimeUptime *float64 `json:"time_uptime"`
+ Coverage float64 `json:"coverage"`
 }
 type GraphPoint struct {
  X int
@@ -69,11 +74,7 @@ func (d *DB) Diagnostic(id int64)(Diagnostic,error){
  return r,err
 }
 func (d *DB) Uptime(id int64,since time.Time)(UptimeStats,error){
- var s UptimeStats
- e:=d.QueryRow(`SELECT COUNT(*),COALESCE(SUM(success),0),CAST(COALESCE(AVG(latency_ms),0) AS INTEGER) FROM checks WHERE monitor_id=? AND checked_at>=?`,id,since.UTC().Format(time.RFC3339)).
- Scan(&s.Total,&s.Successful,&s.AvgLatency)
- if s.Total>0 {s.Uptime=100*float64(s.Successful)/float64(s.Total)}
- return s,e
+ return uptimeBetween(context.Background(),d.DB,id,since,time.Now())
 }
 func (d *DB) LastLatencies(id int64,limit int)([]int64,error){
  rows,e:=d.Query(`SELECT latency_ms FROM (SELECT latency_ms,checked_at,id FROM checks WHERE monitor_id=? ORDER BY checked_at DESC,id DESC LIMIT ?) ORDER BY checked_at ASC,id ASC`,id,limit)

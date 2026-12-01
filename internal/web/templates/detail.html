@@ -37,6 +37,12 @@
       <small>По проверкам за 24 часа</small>
     </div>
   </div>
+  <dl class="diagnostic-facts">
+    <dt>Доступность по времени наблюдения (оценка)</dt><dd>{{if .Stats.TimeUptime}}{{printf "%.2f" (uptimeValue .Stats.TimeUptime)}}%{{else}}—{{end}}</dd>
+    <dt>Покрытие наблюдением за 24 часа</dt><dd>{{printf "%.2f" .Stats.Coverage}}%</dd>
+    <dt>Время с оценкой доступности</dt><dd>{{.Stats.ObservedSeconds}} сек.</dd>
+  </dl>
+  <p class="muted">Успешные проверки и доступность по времени — разные показатели. Между соседними проверками оценивается состояние по предыдущему результату; длинные пропуски и смена настроек исключаются. Это оценка, а не непрерывное измерение.</p>
   <div class="chart-heading"><h3>Время ответа</h3><span class="muted">Последние 100 проверок · мс</span></div>
   {{if .GraphPoints}}
     <svg viewBox="0 0 500 110" role="img" aria-label="График времени ответа по последним проверкам" class="latency-chart" preserveAspectRatio="none">
