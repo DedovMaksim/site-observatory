@@ -1,8 +1,9 @@
 {{define "hosting-panel"}}
-<section class="card" aria-labelledby="hosting-title">
+<section class="card hosting-panel" aria-labelledby="hosting-title">
 <div class="cardhead"><h2 id="hosting-title">Хостинг</h2></div>
 {{if .HostingError}}<p class="alert">{{.HostingError}}</p>{{end}}
 {{range .HostingBindings}}
+<div class="hosting-service">
 <dl class="diagnostic-facts">
 <dt>Провайдер</dt><dd>{{.Account.Provider}}</dd>
 <dt>Аккаунт</dt><dd>{{.Account.Name}}{{if .Account.Login}} ({{.Account.Login}}){{end}} · #{{.Account.ID}}</dd>
@@ -12,49 +13,52 @@
 {{if .Billing.Connected}}<dt>Тариф Beget</dt><dd>{{.Billing.Plan}}</dd><dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd><dt>Дней до блокировки (на момент проверки)</dt><dd>{{.Billing.Days}}</dd><dt>Последняя успешная синхронизация</dt><dd>{{.Billing.CheckedAt}} UTC</dd>{{if .Billing.LastError}}<dt>Состояние API</dt><dd class="down">{{.Billing.LastError}} · данные могут устареть</dd>{{end}}{{end}}
 </dl>
 {{if and $.HostingAPIAvailable (eq .Account.Provider "beget") (eq .Service.Kind "shared")}}
-<details><summary>Beget API{{if .Billing.Connected}} — подключён{{end}}</summary>
-{{if .Account.Login}}<form method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="api_connect"><input type="hidden" name="account_id" value="{{.Account.ID}}"><label>Отдельный API-пароль <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label><button type="submit">Проверить и подключить / заменить пароль</button></form>{{else}}<p>Для подключения нужен аккаунт с указанным логином.</p>{{end}}
-{{if .Billing.Connected}}<form method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="account_id" value="{{.Account.ID}}"><button name="action" value="api_refresh">Обновить данные</button><button name="action" value="api_disconnect">Отключить API</button></form><form method="post" action="/monitors/{{$.Monitor.ID}}/hosting/matches"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.Service.ID}}"><button>Найти связанные сайты</button></form>{{end}}
+<details class="monitor-details hosting-details"><summary>Beget API{{if .Billing.Connected}} — подключён{{end}}</summary>
+{{if .Account.Login}}<form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="api_connect"><input type="hidden" name="account_id" value="{{.Account.ID}}"><label>Отдельный API-пароль <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label><button class="primary" type="submit">Проверить и подключить / заменить пароль</button></form>{{else}}<p>Для подключения нужен аккаунт с указанным логином.</p>{{end}}
+{{if .Billing.Connected}}<form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="account_id" value="{{.Account.ID}}"><button name="action" value="api_refresh">Обновить данные</button><button class="danger" name="action" value="api_disconnect">Отключить API</button></form><form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting/matches"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.Service.ID}}"><button>Найти связанные сайты</button></form>{{end}}
 <p class="muted">Баланс и прогноз блокировки относятся ко всему аккаунту. Ручная дата услуги сохраняется отдельно.</p></details>{{end}}
-<form method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
+<form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="action" value="expiry">
 <input type="hidden" name="service_id" value="{{.Service.ID}}">
 <label>Дата окончания оплаты <input type="date" name="expiry" value="{{.Service.ManualExpiry}}"></label>
-<button type="submit">Сохранить дату</button>
+<button class="primary" type="submit">Сохранить дату</button>
 <p class="muted">Дата общая для всех сайтов этой услуги. Пустое поле удаляет дату.</p>
 </form>
-<form method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
+<form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="action" value="unlink">
 <input type="hidden" name="service_id" value="{{.Service.ID}}">
-<button type="submit">Отвязать услугу</button>
+<button class="danger" type="submit">Отвязать услугу</button>
 </form>
+</div>
 {{else}}<p class="muted">Хостинг не привязан.</p>{{end}}
 {{if .HostingSuggested}}<p>Предполагаемый провайдер: <strong>{{.HostingSuggested}}</strong>. DNS не подтверждает размещение сайта.</p>{{else if eq .HostingDNS "cloudflare"}}<p>DNS обслуживает Cloudflare. Исходный хостинг неизвестен.</p>{{end}}
-<form method="post" action="/monitors/{{.Monitor.ID}}/hosting/detect">
+<form class="hosting-form" method="post" action="/monitors/{{.Monitor.ID}}/hosting/detect">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <button type="submit">Определить провайдера по DNS</button>
 </form>
 {{if .HostingOptions}}
-<details><summary>Привязать существующую услугу</summary>
-<form method="post" action="/monitors/{{.Monitor.ID}}/hosting">
+<details class="monitor-details hosting-details"><summary>Привязать существующую услугу</summary>
+<form class="hosting-form" method="post" action="/monitors/{{.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="action" value="link">
 <label>Услуга <select name="service_id" required>{{range .HostingOptions}}<option value="{{.Service.ID}}">{{.Account.Provider}} — {{.Account.Name}} (#{{.Account.ID}}) — {{.Service.Name}} (#{{.Service.ID}})</option>{{end}}</select></label>
-<button type="submit">Привязать</button>
+<button class="primary" type="submit">Привязать</button>
 </form></details>{{end}}
-<details {{if .HostingSuggested}}open{{end}}><summary>Добавить новый аккаунт и услугу</summary>
-<form method="post" action="/monitors/{{.Monitor.ID}}/hosting">
+<details class="monitor-details hosting-details" {{if .HostingSuggested}}open{{end}}><summary>Добавить новый аккаунт и услугу</summary>
+<form class="hosting-form" method="post" action="/monitors/{{.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="action" value="create">
+<div class="hosting-fields">
 <label>Провайдер <input name="provider" value="{{.HostingSuggested}}" maxlength="100" required placeholder="Beget"></label>
 <label>Название аккаунта <input name="account" maxlength="150" required></label>
 <label>Логин (необязательно) <input name="login" maxlength="150"></label>
 <label>Название услуги <input name="service" maxlength="150" required></label>
 <label>Тип <select name="kind"><option value="shared">Виртуальный хостинг</option><option value="vps">VPS / VDS</option><option value="dedicated">Выделенный сервер</option><option value="other">Другой</option></select></label>
 <label>Дата окончания оплаты (необязательно) <input type="date" name="expiry"></label>
-<button type="submit">Создать и привязать</button>
+</div>
+<button class="primary" type="submit">Создать и привязать</button>
 </form></details>
 <p class="muted">Для ручного мониторинга API-пароли не требуются. Отвязка не удаляет аккаунт или услугу.</p>
 </section>
@@ -71,16 +75,16 @@
 {{define "hosting-matches.html"}}
 {{template "head" .}}
 <p><a href="/monitors/{{.Monitor.ID}}#hosting-title">← Вернуться к сайту</a></p>
-<section class="card"><h1>{{.Title}}</h1>
+<section class="card hosting-panel"><h1>{{.Title}}</h1>
 <p class="muted">Совпадение имени домена в аккаунте не гарантирует, что сайт обслуживается этим сервером. Проверьте принадлежность перед привязкой.</p>
 {{if .HostingError}}<p class="alert">{{.HostingError}}</p>{{end}}
 {{if .HostingMatchDone}}
 {{range .HostingMatches}}
-<div><p><strong>{{.Name}}</strong> · {{.Host}}</p>
+<div class="hosting-service"><p><strong>{{.Name}}</strong> · {{.Host}}</p>
 {{if .Linked}}<p class="up">Уже привязан</p>{{else}}
 {{if .OtherHosting}}<p class="alert">У сайта уже есть другая услуга хостинга. Проверьте её перед добавлением.</p>{{end}}
 <p><a href="/monitors/{{.ID}}#hosting-title">Открыть карточку сайта</a></p>
-<form method="post" action="/monitors/{{.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="link"><input type="hidden" name="service_id" value="{{$.HostingMatchService}}"><button>Подтвердить привязку</button></form>{{end}}</div>
+<form class="hosting-form" method="post" action="/monitors/{{.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="link"><input type="hidden" name="service_id" value="{{$.HostingMatchService}}"><button>Подтвердить привязку</button></form>{{end}}</div>
 {{else}}<p>Совпадений среди существующих мониторов нет.</p>{{end}}
 {{end}}</section>
 {{template "foot" .}}

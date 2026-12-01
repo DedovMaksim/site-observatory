@@ -120,3 +120,21 @@
 .foot{display:flex;align-items:center;justify-content:space-between;gap:8px 24px;flex-wrap:wrap}
 .foot-author a{color:var(--muted);text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:3px}
 .foot-author a:hover{color:var(--accent);text-decoration-color:currentColor}
+
+/* Hosting panel: scoped controls and responsive layout, both themes. */
+.hosting-panel .cardhead{margin-bottom:14px}
+.hosting-panel .cardhead h2{margin:0}
+.hosting-panel .hosting-form{display:grid;gap:12px;margin:12px 0;min-width:0}
+.hosting-panel .hosting-form label{display:grid;gap:6px;min-width:0;font-size:13px;font-weight:600;color:var(--ink)}
+.hosting-panel .hosting-form input:not([type=hidden]),.hosting-panel .hosting-form select{display:block;width:100%;min-width:0;max-width:100%;min-height:44px;background:var(--bg);color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font:inherit;font-weight:400}
+.hosting-panel .hosting-form input:focus-visible,.hosting-panel .hosting-form select:focus-visible,.hosting-panel button:focus-visible,.hosting-panel summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hosting-panel .hosting-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.hosting-panel .hosting-form button{justify-self:start;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.hosting-panel .hosting-form p,.hosting-panel .hosting-details p{margin:0;font-size:13px}
+.hosting-panel .hosting-details{margin-top:14px}
+.hosting-panel .hosting-service{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:16px;margin:0 0 16px;min-width:0;overflow-wrap:anywhere}
+.hosting-panel .hosting-service input:not([type=hidden]),.hosting-panel .hosting-service select{background:var(--panel)}
+.hosting-panel .diagnostic-facts{grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px 16px}
+.hosting-panel .diagnostic-facts dt{margin:0}
+.hosting-panel .domain-status{white-space:normal}
+@media(max-width:740px){.hosting-panel .hosting-fields,.hosting-panel .diagnostic-facts{grid-template-columns:minmax(0,1fr)}.hosting-panel .diagnostic-facts{gap:4px}.hosting-panel .diagnostic-facts dd{margin-bottom:8px}.hosting-panel .hosting-form button{justify-self:stretch;width:100%}.hosting-panel .hosting-service{padding:12px}}
