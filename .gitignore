@@ -11,3 +11,6 @@ site-observatory.exe
 /bin/
 /backups/
 /.vscode/mcp.json
+
+# Private encryption and session keys (including timestamped backups)
+*.key

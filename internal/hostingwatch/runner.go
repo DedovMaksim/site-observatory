@@ -2,6 +2,9 @@ package hostingwatch
 
 import (
  "context"
+ "errors"
+ "os"
+ "path/filepath"
  "sync"
  "time"
  "example.com/site-observatory/internal/hosting"
@@ -15,6 +18,11 @@ type Runner struct {
  mu sync.Mutex
 }
 func New(db *storage.DB,dir string)(*Runner,error){
+ if _,e:=os.Stat(filepath.Join(dir,"hosting.key"));os.IsNotExist(e){
+  var count int
+  if e=db.QueryRow("SELECT COUNT(*) FROM hosting_billing").Scan(&count);e!=nil{return nil,e}
+  if count>0{return nil,errors.New("hosting.key missing; restore matching key from backup")}
+ }else if e!=nil{return nil,e}
  v,e:=hosting.OpenVault(dir);if e!=nil{return nil,e}
  return &Runner{db:db,vault:v,api:hosting.NewBeget()},nil
 }
