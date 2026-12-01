@@ -26,6 +26,7 @@ type Check struct {
 	Latency       int64
 	Success       bool
 	Error         string
+	Timing        *CheckTiming `json:"-"`
 }
 type Incident struct {
 	ID, MonitorID              int64
@@ -45,6 +46,7 @@ func Open(path string) (*DB, error) {
 	}
 	s := &DB{db}
 	if err := s.Migrate(); err != nil { db.Close(); return nil,err }
+ if err := s.MigrateCheckTiming(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateTelegram(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateDiagnostics(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateDomains(); err != nil { db.Close(); return nil,err }
@@ -128,7 +130,7 @@ func (d *DB) DeleteMonitor(id int64) error {
 	return e
 }
 func (d *DB) Checks(id int64, limit int) ([]Check, error) {
-	rows, e := d.Query(`SELECT id,monitor_id,checked_at,code,latency_ms,success,error FROM checks WHERE monitor_id=? ORDER BY checked_at DESC LIMIT ?`, id, limit)
+	rows, e := d.Query(`SELECT c.id,c.monitor_id,c.checked_at,c.code,c.latency_ms,c.success,c.error,t.check_id,t.dns_ms,t.tcp_ms,t.tls_ms,t.ttfb_ms,t.remote_ip,t.redirects FROM checks c LEFT JOIN check_timings t ON t.check_id=c.id WHERE c.monitor_id=? ORDER BY c.checked_at DESC,c.id DESC LIMIT ?`, id, limit)
 	if e != nil {
 		return nil, e
 	}
@@ -137,7 +139,10 @@ func (d *DB) Checks(id int64, limit int) ([]Check, error) {
 	for rows.Next() {
 		var c Check
 		var v int
-		e = rows.Scan(&c.ID, &c.MonitorID, &c.CheckedAt, &c.Code, &c.Latency, &v, &c.Error)
+		var timingID, dns, tcp, tls, ttfb, redirects sql.NullInt64
+		var ip sql.NullString
+		e = rows.Scan(&c.ID, &c.MonitorID, &c.CheckedAt, &c.Code, &c.Latency, &v, &c.Error, &timingID, &dns, &tcp, &tls, &ttfb, &ip, &redirects)
+		if timingID.Valid { c.Timing = &CheckTiming{DNSMS: nullableTiming(dns), TCPMS: nullableTiming(tcp), TLSMS: nullableTiming(tls), TTFBMS: nullableTiming(ttfb), RemoteIP: ip.String, Redirects: int(redirects.Int64)} }
 		if e != nil {
 			return nil, e
 		}
@@ -195,8 +200,11 @@ func (d *DB) Record(ctx context.Context, id int64, c Check) error {
 	if c.Success && successes >= 2 {
 		next = "UP"
 	}
-	if _, e = tx.ExecContext(ctx, `INSERT INTO checks(monitor_id,checked_at,code,latency_ms,success,error) VALUES(?,?,?,?,?,?)`, id, c.CheckedAt, c.Code, c.Latency, ok, c.Error); e != nil {
-		return e
+	res, e := tx.ExecContext(ctx, `INSERT INTO checks(monitor_id,checked_at,code,latency_ms,success,error) VALUES(?,?,?,?,?,?)`, id, c.CheckedAt, c.Code, c.Latency, ok, c.Error)
+	if e != nil { return e }
+	if c.Timing != nil {
+		checkID, err := res.LastInsertId(); if err != nil { return err }
+		if err = insertCheckTiming(ctx, tx, checkID, c.Timing); err != nil { return err }
 	}
 	if _, e = tx.ExecContext(ctx, `UPDATE monitors SET status=?,failures=?,successes=?,last_code=?,last_latency=?,last_error=?,last_checked=? WHERE id=?`, next, failures, successes, c.Code, c.Latency, c.Error, c.CheckedAt, id); e != nil {
 		return e

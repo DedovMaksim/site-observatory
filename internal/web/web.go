@@ -83,7 +83,7 @@ func New(db *storage.DB, a *auth.Manager, c monitor.Checker, n *notify.Telegram)
 	s.routes()
 	return s, nil
 }
-func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"appVersion": func() string { return version.Current }, "percent": func(x, y int) string {
+func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"indexOrNil": func(checks []storage.Check) *storage.Check { if len(checks)==0 { return nil }; return &checks[0] }, "timingMS": func(v *int64) string { if v==nil { return "—" }; return fmt.Sprintf("%d мс", *v) }, "appVersion": func() string { return version.Current }, "percent": func(x, y int) string {
 		if y == 0 {
 			return "0"
 		}
