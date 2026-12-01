@@ -17,6 +17,8 @@ type HostingAccount struct {
 type HostingService struct {
 	ID, AccountID int64
 	Name, Kind, ManualExpiry string
+ HasDate bool
+ DaysLeft int
 }
 
 type HostingBinding struct {
@@ -116,7 +118,8 @@ func (d *DB) HostingForMonitor(id int64) ([]HostingBinding,error) {
 	for rows.Next(){
 		var b HostingBinding
 		if err=rows.Scan(&b.Account.ID,&b.Account.Provider,&b.Account.Name,&b.Account.Login,&b.Service.ID,&b.Service.AccountID,&b.Service.Name,&b.Service.Kind,&b.Service.ManualExpiry);err!=nil{return nil,err}
-		out=append(out,b)
+		b.Service.Calculate(time.Now().UTC())
+ out=append(out,b)
 	}
 	return out,rows.Err()
 }
@@ -130,6 +133,7 @@ func (d *DB) HostingServices() ([]HostingBinding,error) {
  for rows.Next(){
   var b HostingBinding
   if err=rows.Scan(&b.Account.ID,&b.Account.Provider,&b.Account.Name,&b.Account.Login,&b.Service.ID,&b.Service.AccountID,&b.Service.Name,&b.Service.Kind,&b.Service.ManualExpiry);err!=nil{return nil,err}
+  b.Service.Calculate(time.Now().UTC())
   out=append(out,b)
  }
  return out,rows.Err()
@@ -142,14 +146,41 @@ func (d *DB) CreateMonitorHosting(monitorID int64,a HostingAccount,s HostingServ
  a.Login=strings.TrimSpace(a.Login)
  s.Name=strings.TrimSpace(s.Name)
  if a.Provider==""||a.Name==""||s.Name==""{return errors.New("required hosting fields")}
+ if !ValidHostingDate(s.ManualExpiry){return errors.New("invalid expiry date")}
  tx,err:=d.Begin();if err!=nil{return err}
  defer tx.Rollback()
  r,err:=tx.Exec(`INSERT INTO hosting_accounts(provider,name,login) VALUES(?,?,?)`,a.Provider,a.Name,a.Login)
  if err!=nil{return err}
  aid,err:=r.LastInsertId();if err!=nil{return err}
- r,err=tx.Exec(`INSERT INTO hosting_services(account_id,name,kind) VALUES(?,?,?)`,aid,s.Name,s.Kind)
+ r,err=tx.Exec(`INSERT INTO hosting_services(account_id,name,kind,manual_expiry) VALUES(?,?,?,?)`,aid,s.Name,s.Kind,s.ManualExpiry)
  if err!=nil{return err}
  sid,err:=r.LastInsertId();if err!=nil{return err}
  if _,err=tx.Exec(`INSERT INTO monitor_hosting(monitor_id,service_id) VALUES(?,?)`,monitorID,sid);err!=nil{return err}
  return tx.Commit()
+}
+
+func ValidHostingDate(date string) bool {
+ if date=="" {return true}
+ t,err:=time.Parse("2006-01-02",date)
+ return err==nil && t.Year()>=1 && t.Format("2006-01-02")==date
+}
+
+func (s *HostingService) Calculate(now time.Time) {
+ s.HasDate=false
+ s.DaysLeft=0
+ if s.ManualExpiry=="" || !ValidHostingDate(s.ManualExpiry){return}
+ expiry,_:=time.Parse("2006-01-02",s.ManualExpiry)
+ today:=time.Date(now.Year(),now.Month(),now.Day(),0,0,0,0,time.UTC)
+ s.DaysLeft=int((expiry.Unix()-today.Unix())/86400)
+ s.HasDate=true
+}
+
+// Restrict modifications to services attached to this monitor in one SQL statement.
+func (d *DB) SetMonitorHostingExpiry(monitorID,serviceID int64,date string) error {
+ if !ValidHostingDate(date){return errors.New("invalid expiry date")}
+ r,err:=d.Exec(`UPDATE hosting_services SET manual_expiry=? WHERE id=? AND EXISTS (SELECT 1 FROM monitor_hosting WHERE monitor_id=? AND service_id=?)`,date,serviceID,monitorID,serviceID)
+ if err!=nil{return err}
+ n,err:=r.RowsAffected();if err!=nil{return err}
+ if n==0{return sql.ErrNoRows}
+ return nil
 }

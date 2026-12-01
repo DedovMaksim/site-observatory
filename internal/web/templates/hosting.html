@@ -7,8 +7,17 @@
 <dt>Провайдер</dt><dd>{{.Account.Provider}}</dd>
 <dt>Аккаунт</dt><dd>{{.Account.Name}}{{if .Account.Login}} ({{.Account.Login}}){{end}} · #{{.Account.ID}}</dd>
 <dt>Услуга</dt><dd>{{.Service.Name}} · {{.Service.Kind}}</dd>
-<dt>Оплачен до</dt><dd>{{if .Service.ManualExpiry}}{{.Service.ManualExpiry}}{{else}}Не указано{{end}}</dd>
+<dt>Оплачен до</dt><dd>{{if .Service.HasDate}}{{.Service.ManualExpiry}} · <span class="domain-status {{if le .Service.DaysLeft 7}}domain-critical{{else if le .Service.DaysLeft 30}}domain-warning{{else}}domain-safe{{end}}">{{if lt .Service.DaysLeft 0}}Срок истёк ({{.Service.DaysLeft}} дн.){{else if eq .Service.DaysLeft 0}}Сегодня{{else}}Осталось {{.Service.DaysLeft}} дн.{{end}}</span>{{else}}Не указано{{end}}</dd>
+<dt>Источник даты</dt><dd>{{if .Service.HasDate}}Вручную{{else}}Нет данных{{end}}</dd>
 </dl>
+<form method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="action" value="expiry">
+<input type="hidden" name="service_id" value="{{.Service.ID}}">
+<label>Дата окончания оплаты <input type="date" name="expiry" value="{{.Service.ManualExpiry}}"></label>
+<button type="submit">Сохранить дату</button>
+<p class="muted">Дата общая для всех сайтов этой услуги. Пустое поле удаляет дату.</p>
+</form>
 <form method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="action" value="unlink">
@@ -38,6 +47,7 @@
 <label>Логин (необязательно) <input name="login" maxlength="150"></label>
 <label>Название услуги <input name="service" maxlength="150" required></label>
 <label>Тип <select name="kind"><option value="shared">Виртуальный хостинг</option><option value="vps">VPS / VDS</option><option value="dedicated">Выделенный сервер</option><option value="other">Другой</option></select></label>
+<label>Дата окончания оплаты (необязательно) <input type="date" name="expiry"></label>
 <button type="submit">Создать и привязать</button>
 </form></details>
 <p class="muted">API-пароли пока не требуются. Отвязка не удаляет аккаунт или услугу.</p>
