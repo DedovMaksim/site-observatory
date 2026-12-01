@@ -1,0 +1,122 @@
+package storage
+
+import (
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+)
+
+type HostingAccount struct {
+	ID int64
+	Provider string
+	Name string
+	Login string
+}
+
+type HostingService struct {
+	ID, AccountID int64
+	Name, Kind, ManualExpiry string
+}
+
+type HostingBinding struct {
+	Account HostingAccount
+	Service HostingService
+}
+
+// Credentials will be stored separately when the encrypted API adapter is
+// introduced. The account model deliberately contains no secret fields.
+func (d *DB) MigrateHosting() error {
+	_, err := d.Exec(`CREATE TABLE IF NOT EXISTS hosting_accounts (
+		id INTEGER PRIMARY KEY,
+		provider TEXT NOT NULL CHECK(length(trim(provider))>0),
+		name TEXT NOT NULL CHECK(length(trim(name))>0),
+		login TEXT NOT NULL DEFAULT ''
+	);
+	CREATE TABLE IF NOT EXISTS hosting_services (
+		id INTEGER PRIMARY KEY,
+		account_id INTEGER NOT NULL REFERENCES hosting_accounts(id) ON DELETE CASCADE,
+		name TEXT NOT NULL CHECK(length(trim(name))>0),
+		kind TEXT NOT NULL CHECK(kind IN ('shared','vps','dedicated','other')),
+		manual_expiry TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX IF NOT EXISTS idx_hosting_services_account ON hosting_services(account_id);
+	CREATE TABLE IF NOT EXISTS monitor_hosting (
+		monitor_id INTEGER NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+		service_id INTEGER NOT NULL REFERENCES hosting_services(id) ON DELETE CASCADE,
+		PRIMARY KEY(monitor_id,service_id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_monitor_hosting_service ON monitor_hosting(service_id);
+	`)
+	return err
+}
+
+func (d *DB) CreateHostingAccount(a HostingAccount) (int64,error) {
+	a.Provider = strings.ToLower(strings.TrimSpace(a.Provider))
+	a.Name = strings.TrimSpace(a.Name)
+	a.Login = strings.TrimSpace(a.Login)
+	if a.Provider=="" || a.Name=="" { return 0,errors.New("provider and account name required") }
+	r,err:=d.Exec(`INSERT INTO hosting_accounts(provider,name,login) VALUES(?,?,?)`,a.Provider,a.Name,a.Login)
+	if err!=nil{return 0,err}
+	return r.LastInsertId()
+}
+
+func (d *DB) HostingAccounts() ([]HostingAccount,error) {
+	rows,err:=d.Query(`SELECT id,provider,name,login FROM hosting_accounts ORDER BY provider,name,id`)
+	if err!=nil{return nil,err}
+	defer rows.Close()
+	out:=[]HostingAccount{}
+	for rows.Next(){
+		var a HostingAccount
+		if err=rows.Scan(&a.ID,&a.Provider,&a.Name,&a.Login);err!=nil{return nil,err}
+		out=append(out,a)
+	}
+	return out,rows.Err()
+}
+
+func (d *DB) CreateHostingService(s HostingService) (int64,error) {
+	s.Name=strings.TrimSpace(s.Name)
+	if s.ManualExpiry!="" {
+		if _,err:=time.Parse("2006-01-02",s.ManualExpiry);err!=nil{return 0,errors.New("invalid expiry date")}
+	}
+	r,err:=d.Exec(`INSERT INTO hosting_services(account_id,name,kind,manual_expiry) VALUES(?,?,?,?)`,s.AccountID,s.Name,s.Kind,s.ManualExpiry)
+	if err!=nil{return 0,err}
+	return r.LastInsertId()
+}
+
+func (d *DB) SetHostingManualExpiry(id int64,date string) error {
+	if date!="" {
+		if _,err:=time.Parse("2006-01-02",date);err!=nil{return errors.New("invalid expiry date")}
+	}
+	r,err:=d.Exec(`UPDATE hosting_services SET manual_expiry=? WHERE id=?`,date,id)
+	if err!=nil{return err}
+	n,err:=r.RowsAffected()
+	if err!=nil{return err}
+	if n==0{return sql.ErrNoRows}
+	return nil
+}
+
+func (d *DB) LinkMonitorHosting(monitorID,serviceID int64) error {
+	_,err:=d.Exec(`INSERT INTO monitor_hosting(monitor_id,service_id) VALUES(?,?) ON CONFLICT(monitor_id,service_id) DO NOTHING`,monitorID,serviceID)
+	return err
+}
+
+func (d *DB) UnlinkMonitorHosting(monitorID,serviceID int64) error {
+	_,err:=d.Exec(`DELETE FROM monitor_hosting WHERE monitor_id=? AND service_id=?`,monitorID,serviceID)
+	return err
+}
+
+func (d *DB) HostingForMonitor(id int64) ([]HostingBinding,error) {
+	rows,err:=d.Query(`SELECT a.id,a.provider,a.name,a.login,s.id,s.account_id,s.name,s.kind,s.manual_expiry
+		FROM monitor_hosting m JOIN hosting_services s ON s.id=m.service_id
+		JOIN hosting_accounts a ON a.id=s.account_id WHERE m.monitor_id=? ORDER BY a.name,s.name,s.id`,id)
+	if err!=nil{return nil,err}
+	defer rows.Close()
+	out:=[]HostingBinding{}
+	for rows.Next(){
+		var b HostingBinding
+		if err=rows.Scan(&b.Account.ID,&b.Account.Provider,&b.Account.Name,&b.Account.Login,&b.Service.ID,&b.Service.AccountID,&b.Service.Name,&b.Service.Kind,&b.Service.ManualExpiry);err!=nil{return nil,err}
+		out=append(out,b)
+	}
+	return out,rows.Err()
+}
