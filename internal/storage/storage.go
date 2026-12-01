@@ -251,6 +251,8 @@ func (d *DB) Prune(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
+	if _,e=d.ExecContext(ctx, `DELETE FROM transient_failures WHERE recovered_at < ?`,cutoff);e!=nil{return e}
+	if _,e=d.ExecContext(ctx, `DELETE FROM mass_failures WHERE ended_at<>'' AND ended_at < ?`,cutoff);e!=nil{return e}
 	_, e = d.ExecContext(ctx, `PRAGMA wal_checkpoint(PASSIVE)`)
 	if e != nil {
 		return fmt.Errorf("prune deleted %v rows but checkpoint failed: %w", r, e)

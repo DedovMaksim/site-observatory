@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.9.2 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.9.3 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -203,7 +203,7 @@ go build ./cmd/mcp
 
 GitHub Actions runs static checks, race-enabled tests and cross-builds for Windows AMD64, Linux AMD64 and Linux ARM64. **Passing CI does not replace production smoke tests.**
 
-The project is currently an evolving **v0.9.2 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
+The project is currently an evolving **v0.9.3 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
 
 ## Author and licensing
 
@@ -236,3 +236,13 @@ In Relay mode the Settings page hides direct Bot Token and Chat ID fields, prese
 ## Daily Telegram report
 
 Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DAILY_REPORT_ENABLED=false` to disable or `DAILY_REPORT_TIME=HH:MM` to change the schedule. The report uses stored data only, includes domains expiring within 30 days (including overdue and unknown dates), SSL expiry and monitoring statistics. If the service starts after the scheduled time, today's report is queued once; previous days are not backfilled. The durable queue retries failed delivery. As with other Telegram messages, a network failure after remote acceptance can cause a duplicate delivery. Long reports are split into multiple messages. Reports are independent of DOWN/UP notification switches but respect the main Telegram enabled setting.
+
+## Advanced monitoring (v0.9.3)
+
+- DNS, TCP and TLS timing is aggregated across connection attempts and redirects. TTFB is elapsed time from the beginning of the check to the first byte of the final response; total latency ends at response headers or error. These are not full page-load measurements. Missing measurements are displayed as unavailable.
+- The checker alternates resolved IPv4 and IPv6 addresses, with bounded sequential TCP attempts. It does not retry HTTP or TLS failures on another address and does not bypass public-IP validation.
+- Each monitor has a slow-response threshold (default 2000 ms; 0 disables). Three consecutive successful checks above the threshold trigger a slow alert; two at or below it clear the warning. Slow successful checks remain successful for uptime. Alerts respect the global Telegram switch.
+- One or two consecutive failed checks followed by a successful check on an UP monitor are recorded as transient failures. Possible mass failures are correlated when at least three registered domains have recent network errors within five minutes. This heuristic does not establish a common cause or suppress individual outage alerts.
+- The successful-check ratio is retained. Estimated time availability uses the previous check's result between adjacent observations of the same configuration, with gaps exceeding twice the configured interval plus five seconds excluded. No extrapolation after the last check; legacy records lack the required interval metadata. Coverage describes the fraction of the requested window for which an estimate is available. The daily report aggregates observed seconds across enabled monitors.
+- Upgrading from v0.9.1/v0.9.2 creates additive SQLite tables automatically. Preserve the existing database, keys and environment. The first daily report may be queued immediately after startup if today's scheduled time has passed. Test on a database copy and keep a verified offline backup before deployment.
+- CI artifacts now include a SHA-256 checksum for the actual executable. Use that checksum (not the ZIP digest) with the update script.
