@@ -148,7 +148,7 @@ The preferred production topology is **HTTPS → Nginx reverse proxy → Go serv
 
 ### Backup and recovery
 
-SQLite uses WAL mode, so copying a live `.db` file on its own can produce an incomplete backup. Use the repository's `scripts/backup.sh` for a consistent SQLite snapshot, or stop the service and back up the entire data directory. Keep `telegram.key` and `session.key` with the database as applicable; protect off-host backups. Losing `telegram.key` prevents decryption of previously saved Telegram bot tokens.
+SQLite uses WAL mode, so copying a live `.db` file on its own can produce an incomplete backup. Use the repository's `scripts/backup.sh` for a consistent SQLite snapshot, or stop the service and back up the entire data directory. Keep `telegram.key`, `session.key` and `hosting.key` with the database as applicable; protect off-host backups. Losing `telegram.key` prevents decryption of previously saved Telegram bot tokens.
 
 ```bash
 DB_PATH=/var/lib/site-observatory/observatory.db \
@@ -246,3 +246,15 @@ Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DA
 - The successful-check ratio is retained. Estimated time availability uses the previous check's result between adjacent observations of the same configuration, with gaps exceeding twice the configured interval plus five seconds excluded. No extrapolation after the last check; legacy records lack the required interval metadata. Coverage describes the fraction of the requested window for which an estimate is available. The daily report aggregates observed seconds across enabled monitors.
 - Upgrading from v0.9.1/v0.9.2 creates additive SQLite tables automatically. Preserve the existing database, keys and environment. The first daily report may be queued immediately after startup if today's scheduled time has passed. Test on a database copy and keep a verified offline backup before deployment.
 - CI artifacts now include a SHA-256 checksum for the actual executable. Use that checksum (not the ZIP digest) with the update script.
+
+## Hosting monitoring (experimental)
+
+Open a monitor's Hosting section. Create a provider/account/service or attach an existing service. Multiple sites may share a service; separate customer accounts remain separate even with the same provider. DNS suggestions are advisory, not proof of hosting ownership. Enter an optional manual paid-until date; clearing it removes the date for all sites linked to that service.
+
+For Beget shared hosting, create a separate API password in the provider panel if supported; do not disable two-factor authentication or reuse the main account password. Enter the account login when creating the account, then use the Beget API section to verify and connect the password. The adapter uses HTTPS POST for read-only account information and site listing. The daily synchronization runs per linked account, not per monitor. Failed requests retain the last successful snapshot. The displayed days to blocking are a provider forecast at the time of the check, not a contractual paid-until date. The manual date remains independent. Use Find related sites to compare hostnames (including www aliases), then confirm each proposed binding. No automatic transfer or renewal is performed.
+
+Telegram alerts use thresholds 30, 14, 7, 1 and 0 days, with durable deduplication per manual service/date or API account warning cycle. API readings with errors or older than 36 hours do not trigger new expiry alerts. The existing morning report includes distinct counts of linked accounts, services and monitors (including paused monitors), separate manual-service and API-account status buckets, approaching deadlines and synchronization warnings. It does not make live API calls. Global Telegram enablement applies, including Relay mode.
+
+API passwords are encrypted with AES-256-GCM using a separate 32-byte `hosting.key` in DATA_DIR and account-specific authenticated data. Never share or commit keys, passwords or database backups. Use HTTPS for the admin panel. The backup script copies the SQLite snapshot and available timestamped session, Telegram and hosting keys. Restore matching files under their original names while the service is stopped, with service ownership and private permissions. If a hosting key is missing while stored credentials exist, the API runner is disabled; restore the matching key. Do not overwrite or regenerate it. Keep an offline backup before migration. Hosting tables are additive; validate migration and restoration on a database copy before deploying.
+
+Limitations: Beget is the only implemented automatic provider; other providers use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting section is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
