@@ -44,3 +44,16 @@ jobs:
         with:
           name: site-observatory-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist/*
+      - name: Build API key utility
+        run: mkdir -p dist-apikey && go build -trimpath -o dist-apikey/site-observatory-apikey-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.extension }} ./cmd/apikey
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+      - name: Generate API key utility SHA-256
+        run: cd dist-apikey && sha256sum site-observatory-apikey-* > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-observatory-apikey-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist-apikey/*
+          if-no-files-found: error
