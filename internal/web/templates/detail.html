@@ -20,6 +20,8 @@
   <div class="card stat"><span>Интервал</span><strong>{{.Monitor.Interval}} <em>sec</em></strong></div>
   <div class="card stat"><span>Ошибки подряд</span><strong>{{.Monitor.Failures}}</strong></div>
 </section>
+{{if and .Monitor.Enabled .Monitor.Slow (eq .Monitor.Status "UP")}}<p class="alert">Сайт доступен, но отвечает медленно (порог {{.Monitor.SlowThreshold}} мс).</p>{{end}}
+<p class="muted">Контроль скорости: {{if .Monitor.SlowThreshold}}{{.Monitor.SlowThreshold}} мс{{else}}отключён{{end}}</p>
 {{if .Monitor.LastError}}<p class="alert">{{.Monitor.LastError}}</p>{{end}}
 <section class="card monitor-overview" aria-labelledby="overview-title">
   <div class="cardhead"><h2 id="overview-title">Доступность и скорость</h2><span class="muted">Последние 24 часа</span></div>

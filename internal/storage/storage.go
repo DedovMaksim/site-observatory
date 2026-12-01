@@ -18,6 +18,8 @@ type Monitor struct {
 	LastCode                               int
 	LastLatency                            int64
 	LastChecked                            string
+	SlowThreshold int
+	Slow bool
 }
 type Check struct {
 	ID, MonitorID int64
@@ -46,6 +48,7 @@ func Open(path string) (*DB, error) {
 	}
 	s := &DB{db}
 	if err := s.Migrate(); err != nil { db.Close(); return nil,err }
+ if err := s.MigrateSlowMonitoring(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateCheckTiming(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateTelegram(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateDiagnostics(); err != nil { db.Close(); return nil,err }
@@ -79,13 +82,14 @@ func (d *DB) CreateAdmin(hash string) error {
 }
 func scanMon(rows *sql.Rows) (Monitor, error) {
 	var m Monitor
-	var e int
-	err := rows.Scan(&m.ID, &m.Name, &m.URL, &m.Interval, &m.Timeout, &e, &m.Status, &m.Failures, &m.Successes, &m.LastCode, &m.LastLatency, &m.LastError, &m.LastChecked)
+	var e, slow int
+	err := rows.Scan(&m.ID, &m.Name, &m.URL, &m.Interval, &m.Timeout, &e, &m.Status, &m.Failures, &m.Successes, &m.LastCode, &m.LastLatency, &m.LastError, &m.LastChecked, &m.SlowThreshold, &slow)
+	m.Slow = slow == 1
 	m.Enabled = e == 1
 	return m, err
 }
 
-const cols = `id,name,url,interval_sec,timeout_sec,enabled,status,failures,successes,last_code,last_latency,last_error,last_checked`
+const cols = `id,name,url,interval_sec,timeout_sec,enabled,status,failures,successes,last_code,last_latency,last_error,last_checked,COALESCE((SELECT threshold_ms FROM slow_monitoring WHERE monitor_id=monitors.id),2000),COALESCE((SELECT active FROM slow_monitoring WHERE monitor_id=monitors.id),0)`
 
 func (d *DB) Monitors() ([]Monitor, error) {
 	rows, err := d.Query(`SELECT ` + cols + ` FROM monitors ORDER BY name,id`)
@@ -114,16 +118,20 @@ func (d *DB) Monitor(id int64) (Monitor, error) {
 	}
 	return scanMon(rows)
 }
-func (d *DB) CreateMonitor(name, url string, interval, timeout int, enabled bool) (int64, error) {
-	r, e := d.Exec(`INSERT INTO monitors(name,url,interval_sec,timeout_sec,enabled) VALUES(?,?,?,?,?)`, name, url, interval, timeout, enabled)
-	if e != nil {
-		return 0, e
-	}
-	return r.LastInsertId()
+func (d *DB) CreateMonitor(name, url string, interval, timeout int, enabled bool, thresholds ...int) (int64, error) {
+	threshold, e := slowThreshold(thresholds); if e != nil {return 0,e}
+	tx,e:=d.Begin();if e!=nil{return 0,e};defer tx.Rollback()
+	r, e := tx.Exec(`INSERT INTO monitors(name,url,interval_sec,timeout_sec,enabled) VALUES(?,?,?,?,?)`, name, url, interval, timeout, enabled)
+	if e != nil {return 0,e}
+	id,e:=r.LastInsertId();if e!=nil{return 0,e}
+	if e=setSlowThreshold(tx,id,threshold);e!=nil{return 0,e}
+	return id,tx.Commit()
 }
-func (d *DB) UpdateMonitor(id int64, name, url string, interval, timeout int, enabled bool) error {
-	_, e := d.Exec(`UPDATE monitors SET name=?,url=?,interval_sec=?,timeout_sec=?,enabled=?,status='UNKNOWN',failures=0,successes=0 WHERE id=?`, name, url, interval, timeout, enabled, id)
-	return e
+func (d *DB) UpdateMonitor(id int64, name, url string, interval, timeout int, enabled bool, thresholds ...int) error {
+	tx,e:=d.Begin();if e!=nil{return e};defer tx.Rollback()
+	_,e=tx.Exec(`UPDATE monitors SET name=?,url=?,interval_sec=?,timeout_sec=?,enabled=?,status='UNKNOWN',failures=0,successes=0 WHERE id=?`, name, url, interval, timeout, enabled, id);if e!=nil{return e}
+	if len(thresholds)>0 { threshold,e:=slowThreshold(thresholds);if e!=nil{return e};if e=setSlowThreshold(tx,id,threshold);e!=nil{return e} } else {if _,e=tx.Exec(`UPDATE slow_monitoring SET active=0,slow_count=0,fast_count=0 WHERE monitor_id=?`,id);e!=nil{return e}}
+	return tx.Commit()
 }
 func (d *DB) DeleteMonitor(id int64) error {
 	_, e := d.Exec(`DELETE FROM monitors WHERE id=?`, id)
@@ -225,6 +233,7 @@ func (d *DB) Record(ctx context.Context, id int64, c Check) error {
 			return e
 		}
 	}
+	if e=recordSlow(ctx,tx,id,name,targetURL,next,c);e!=nil{return e}
 	return tx.Commit()
 }
 func (d *DB) Prune(ctx context.Context) error {

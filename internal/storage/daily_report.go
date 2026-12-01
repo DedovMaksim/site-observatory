@@ -37,17 +37,18 @@ func (d *DB) QueueDailyReport(ctx context.Context, now time.Time, relay bool, pu
 
 func dailyReportLines(ctx context.Context, tx *sql.Tx, now time.Time, publicURL string) ([]string,error) {
 	var total,up,down,unknown,paused int
-	rows, err := tx.QueryContext(ctx,`SELECT name,url,enabled,status,last_error,last_code FROM monitors ORDER BY name,id`)
+	rows, err := tx.QueryContext(ctx,`SELECT m.name,m.url,m.enabled,m.status,m.last_error,m.last_code,m.last_latency,COALESCE(s.active,0),COALESCE(s.threshold_ms,2000) FROM monitors m LEFT JOIN slow_monitoring s ON s.monitor_id=m.id ORDER BY m.name,m.id`)
 	if err != nil { return nil,err }
-	var unavailable []string
+	var unavailable, slowSites []string
 	for rows.Next() {
 		var name,url,status,reason string
-		var enabled,code int
-		if err = rows.Scan(&name,&url,&enabled,&status,&reason,&code); err != nil { rows.Close(); return nil,err }
+		var enabled,code,slow,threshold int
+		var latency int64
+		if err = rows.Scan(&name,&url,&enabled,&status,&reason,&code,&latency,&slow,&threshold); err != nil { rows.Close(); return nil,err }
 		total++
 		switch {
 		case enabled == 0: paused++
-		case status == "UP": up++
+		case status == "UP": up++; if slow==1 {slowSites=append(slowSites,fmt.Sprintf("• %s (%s) — %d мс, порог %d мс",name,url,latency,threshold))}
 		case status == "DOWN":
 			down++
 			unavailable = append(unavailable, fmt.Sprintf("• %s (%s) — %s", name,url,notificationReason(reason,code)))
@@ -92,6 +93,8 @@ func dailyReportLines(ctx context.Context, tx *sql.Tx, now time.Time, publicURL 
 	lines=append(lines,fmt.Sprintf("Новых инцидентов: %d",started),fmt.Sprintf("Устранено: %d",resolved),fmt.Sprintf("Активных инцидентов: %d",active))
 	lines=append(lines,"","🔴 Недоступные сайты")
 	if len(unavailable)==0 {lines=append(lines,"Нет.")} else {lines=append(lines,unavailable...)}
+	lines=append(lines,"","🟠 Медленные сайты")
+	if len(slowSites)==0 {lines=append(lines,"Нет.")} else {lines=append(lines,slowSites...)}
 	rows,err=tx.QueryContext(ctx,`SELECT m.name,m.url,d.tls_expiry FROM diagnostic_results d JOIN monitors m ON m.id=d.monitor_id WHERE m.enabled=1 AND d.tls_expiry<>'' ORDER BY d.tls_expiry,m.name`)
 	if err!=nil{return nil,err}
 	lines=append(lines,"","🔐 SSL-сертификаты: срок до 30 дней")
