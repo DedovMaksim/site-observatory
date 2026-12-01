@@ -92,18 +92,13 @@ func (c Checker) Check(ctx context.Context, raw string, timeout int) (result sto
 		if e != nil {
 			return nil, e
 		}
-		var last error
-		for _, ip := range ips {
-			dialer := net.Dialer{Timeout: 5 * time.Second}
+		dialer := net.Dialer{}
+		return dialResolved(ctx, network, port, ips, func(ctx context.Context, network, address string) (net.Conn, error) {
 			tcpStart := time.Now()
-			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+			conn, err := dialer.DialContext(ctx, network, address)
 			trace.addTCP(time.Since(tcpStart))
-			if err == nil {
-				return conn, nil
-			}
-			last = err
-		}
-		return nil, last
+			return conn, err
+		})
 	}
 	client := &http.Client{Transport: transport, Timeout: time.Duration(timeout) * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
