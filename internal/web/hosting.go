@@ -81,3 +81,18 @@ func(s *Server) hostingChange(w http.ResponseWriter,r *http.Request){
  if err!=nil{http.Error(w,"Не удалось сохранить настройки хостинга",500);return}
  http.Redirect(w,r,fmt.Sprintf("/monitors/%d#hosting-title",m.ID),303)
 }
+
+func(s *Server) hostingMatches(w http.ResponseWriter,r *http.Request){
+ m,ok:=s.fetch(w,r);if !ok{return}
+ if s.Hosting==nil{http.Error(w,"Интеграция недоступна",503);return}
+ sid,e:=strconv.ParseInt(r.PostForm.Get("service_id"),10,64)
+ if e!=nil||sid<=0{http.Error(w,"Некорректная услуга",400);return}
+ bindings,e:=s.DB.HostingForMonitor(m.ID);if e!=nil{http.Error(w,"Ошибка базы данных",500);return}
+ var aid int64
+ for _,b:=range bindings{if b.Service.ID==sid&&b.Service.Kind=="shared"&&b.Account.Provider=="beget"{aid=b.Account.ID;break}}
+ if aid==0{http.NotFound(w,r);return}
+ v:=view{Title:"Сопоставление сайтов Beget",Monitor:m,HostingMatchService:sid}
+ matches,e:=s.Hosting.Matches(r.Context(),aid,sid)
+ if e!=nil{v.HostingError="Не удалось получить список сайтов Beget"}else{v.HostingMatches=matches;v.HostingMatchDone=true}
+ s.render(w,r,"hosting-matches.html",v)
+}

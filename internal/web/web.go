@@ -82,6 +82,9 @@ type view struct {
  HostingSuggested string
  HostingDNS string
  HostingAPIAvailable bool
+ HostingMatches []hostingwatch.Match
+ HostingMatchService int64
+ HostingMatchDone bool
 }
 
 func New(db *storage.DB, a *auth.Manager, c monitor.Checker, n *notify.Telegram) (*Server, error) {
@@ -126,6 +129,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /monitors/{id}", s.require(s.detail))
  s.mux.HandleFunc("POST /monitors/{id}/hosting", s.require(s.hostingChange))
  s.mux.HandleFunc("POST /monitors/{id}/hosting/detect", s.require(s.hostingDetect))
+ s.mux.HandleFunc("POST /monitors/{id}/hosting/matches", s.require(s.hostingMatches))
 	s.mux.HandleFunc("GET /monitors/{id}/edit", s.require(s.editForm))
 	s.mux.HandleFunc("POST /monitors/{id}/edit", s.require(s.update))
 	s.mux.HandleFunc("POST /monitors/{id}/delete", s.require(s.delete))

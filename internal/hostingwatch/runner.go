@@ -45,3 +45,21 @@ func(r *Runner) Run(ctx context.Context){
   select{case <-ctx.Done():return;case <-ticker.C:}
  }
 }
+
+func(r *Runner) Matches(ctx context.Context,aid,sid int64)([]Match,error){
+ r.mu.Lock()
+ c,e:=r.db.HostingCredential(aid)
+ if e!=nil{r.mu.Unlock();return nil,e}
+ pass,e:=r.vault.Unseal(aid,c.Ciphertext)
+ if e!=nil{r.mu.Unlock();return nil,e}
+ names,e:=r.api.Domains(ctx,c.Login,pass)
+ r.mu.Unlock()
+ if e!=nil{return nil,e}
+ monitors,e:=r.db.Monitors();if e!=nil{return nil,e}
+ matches:=MatchDomains(names,monitors)
+ for i:=range matches{
+  bindings,e:=r.db.HostingForMonitor(matches[i].ID);if e!=nil{return nil,e}
+  for _,b:=range bindings{if b.Service.ID==sid{matches[i].Linked=true}else{matches[i].OtherHosting=true}}
+ }
+ return matches,nil
+}

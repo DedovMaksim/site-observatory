@@ -14,7 +14,7 @@
 {{if and $.HostingAPIAvailable (eq .Account.Provider "beget") (eq .Service.Kind "shared")}}
 <details><summary>Beget API{{if .Billing.Connected}} — подключён{{end}}</summary>
 {{if .Account.Login}}<form method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="api_connect"><input type="hidden" name="account_id" value="{{.Account.ID}}"><label>Отдельный API-пароль <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label><button type="submit">Проверить и подключить / заменить пароль</button></form>{{else}}<p>Для подключения нужен аккаунт с указанным логином.</p>{{end}}
-{{if .Billing.Connected}}<form method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="account_id" value="{{.Account.ID}}"><button name="action" value="api_refresh">Обновить данные</button><button name="action" value="api_disconnect">Отключить API</button></form>{{end}}
+{{if .Billing.Connected}}<form method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="account_id" value="{{.Account.ID}}"><button name="action" value="api_refresh">Обновить данные</button><button name="action" value="api_disconnect">Отключить API</button></form><form method="post" action="/monitors/{{$.Monitor.ID}}/hosting/matches"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.Service.ID}}"><button>Найти связанные сайты</button></form>{{end}}
 <p class="muted">Баланс и прогноз блокировки относятся ко всему аккаунту. Ручная дата услуги сохраняется отдельно.</p></details>{{end}}
 <form method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -65,5 +65,23 @@
 <h1>{{.Title}}</h1>
 {{if and (not .HostingSuggested) (not .HostingDNS) (not .HostingError)}}<p>Провайдер не определён. Укажите его вручную.</p>{{end}}
 {{template "hosting-panel" .}}
+{{template "foot" .}}
+{{end}}
+
+{{define "hosting-matches.html"}}
+{{template "head" .}}
+<p><a href="/monitors/{{.Monitor.ID}}#hosting-title">← Вернуться к сайту</a></p>
+<section class="card"><h1>{{.Title}}</h1>
+<p class="muted">Совпадение имени домена в аккаунте не гарантирует, что сайт обслуживается этим сервером. Проверьте принадлежность перед привязкой.</p>
+{{if .HostingError}}<p class="alert">{{.HostingError}}</p>{{end}}
+{{if .HostingMatchDone}}
+{{range .HostingMatches}}
+<div><p><strong>{{.Name}}</strong> · {{.Host}}</p>
+{{if .Linked}}<p class="up">Уже привязан</p>{{else}}
+{{if .OtherHosting}}<p class="alert">У сайта уже есть другая услуга хостинга. Проверьте её перед добавлением.</p>{{end}}
+<p><a href="/monitors/{{.ID}}#hosting-title">Открыть карточку сайта</a></p>
+<form method="post" action="/monitors/{{.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="link"><input type="hidden" name="service_id" value="{{$.HostingMatchService}}"><button>Подтвердить привязку</button></form>{{end}}</div>
+{{else}}<p>Совпадений среди существующих мониторов нет.</p>{{end}}
+{{end}}</section>
 {{template "foot" .}}
 {{end}}
