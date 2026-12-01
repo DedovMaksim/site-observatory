@@ -18,6 +18,8 @@ type Monitor struct {
 	LastCode                               int
 	LastLatency                            int64
 	LastChecked                            string
+	SlowThreshold int
+	Slow bool
 }
 type Check struct {
 	ID, MonitorID int64
@@ -26,6 +28,7 @@ type Check struct {
 	Latency       int64
 	Success       bool
 	Error         string
+	Timing        *CheckTiming `json:"-"`
 }
 type Incident struct {
 	ID, MonitorID              int64
@@ -45,6 +48,10 @@ func Open(path string) (*DB, error) {
 	}
 	s := &DB{db}
 	if err := s.Migrate(); err != nil { db.Close(); return nil,err }
+ if err := s.MigrateObservation(); err != nil { db.Close(); return nil,err }
+ if err := s.MigrateFailureAnalysis(); err != nil { db.Close(); return nil,err }
+ if err := s.MigrateSlowMonitoring(); err != nil { db.Close(); return nil,err }
+ if err := s.MigrateCheckTiming(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateTelegram(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateDiagnostics(); err != nil { db.Close(); return nil,err }
  if err := s.MigrateDomains(); err != nil { db.Close(); return nil,err }
@@ -77,13 +84,14 @@ func (d *DB) CreateAdmin(hash string) error {
 }
 func scanMon(rows *sql.Rows) (Monitor, error) {
 	var m Monitor
-	var e int
-	err := rows.Scan(&m.ID, &m.Name, &m.URL, &m.Interval, &m.Timeout, &e, &m.Status, &m.Failures, &m.Successes, &m.LastCode, &m.LastLatency, &m.LastError, &m.LastChecked)
+	var e, slow int
+	err := rows.Scan(&m.ID, &m.Name, &m.URL, &m.Interval, &m.Timeout, &e, &m.Status, &m.Failures, &m.Successes, &m.LastCode, &m.LastLatency, &m.LastError, &m.LastChecked, &m.SlowThreshold, &slow)
+	m.Slow = slow == 1
 	m.Enabled = e == 1
 	return m, err
 }
 
-const cols = `id,name,url,interval_sec,timeout_sec,enabled,status,failures,successes,last_code,last_latency,last_error,last_checked`
+const cols = `id,name,url,interval_sec,timeout_sec,enabled,status,failures,successes,last_code,last_latency,last_error,last_checked,COALESCE((SELECT threshold_ms FROM slow_monitoring WHERE monitor_id=monitors.id),2000),COALESCE((SELECT active FROM slow_monitoring WHERE monitor_id=monitors.id),0)`
 
 func (d *DB) Monitors() ([]Monitor, error) {
 	rows, err := d.Query(`SELECT ` + cols + ` FROM monitors ORDER BY name,id`)
@@ -112,23 +120,28 @@ func (d *DB) Monitor(id int64) (Monitor, error) {
 	}
 	return scanMon(rows)
 }
-func (d *DB) CreateMonitor(name, url string, interval, timeout int, enabled bool) (int64, error) {
-	r, e := d.Exec(`INSERT INTO monitors(name,url,interval_sec,timeout_sec,enabled) VALUES(?,?,?,?,?)`, name, url, interval, timeout, enabled)
-	if e != nil {
-		return 0, e
-	}
-	return r.LastInsertId()
+func (d *DB) CreateMonitor(name, url string, interval, timeout int, enabled bool, thresholds ...int) (int64, error) {
+	threshold, e := slowThreshold(thresholds); if e != nil {return 0,e}
+	tx,e:=d.Begin();if e!=nil{return 0,e};defer tx.Rollback()
+	r, e := tx.Exec(`INSERT INTO monitors(name,url,interval_sec,timeout_sec,enabled) VALUES(?,?,?,?,?)`, name, url, interval, timeout, enabled)
+	if e != nil {return 0,e}
+	id,e:=r.LastInsertId();if e!=nil{return 0,e}
+	if e=setSlowThreshold(tx,id,threshold);e!=nil{return 0,e}
+	return id,tx.Commit()
 }
-func (d *DB) UpdateMonitor(id int64, name, url string, interval, timeout int, enabled bool) error {
-	_, e := d.Exec(`UPDATE monitors SET name=?,url=?,interval_sec=?,timeout_sec=?,enabled=?,status='UNKNOWN',failures=0,successes=0 WHERE id=?`, name, url, interval, timeout, enabled, id)
-	return e
+func (d *DB) UpdateMonitor(id int64, name, url string, interval, timeout int, enabled bool, thresholds ...int) error {
+	tx,e:=d.Begin();if e!=nil{return e};defer tx.Rollback()
+	_,e=tx.Exec(`UPDATE monitors SET name=?,url=?,interval_sec=?,timeout_sec=?,enabled=?,status='UNKNOWN',failures=0,successes=0 WHERE id=?`, name, url, interval, timeout, enabled, id);if e!=nil{return e}
+	if _,e=tx.Exec(`INSERT INTO observation_epochs(monitor_id,revision) VALUES(?,2) ON CONFLICT(monitor_id) DO UPDATE SET revision=revision+1`,id);e!=nil{return e}
+	if len(thresholds)>0 { threshold,e:=slowThreshold(thresholds);if e!=nil{return e};if e=setSlowThreshold(tx,id,threshold);e!=nil{return e} } else {if _,e=tx.Exec(`UPDATE slow_monitoring SET active=0,slow_count=0,fast_count=0 WHERE monitor_id=?`,id);e!=nil{return e}}
+	return tx.Commit()
 }
 func (d *DB) DeleteMonitor(id int64) error {
 	_, e := d.Exec(`DELETE FROM monitors WHERE id=?`, id)
 	return e
 }
 func (d *DB) Checks(id int64, limit int) ([]Check, error) {
-	rows, e := d.Query(`SELECT id,monitor_id,checked_at,code,latency_ms,success,error FROM checks WHERE monitor_id=? ORDER BY checked_at DESC LIMIT ?`, id, limit)
+	rows, e := d.Query(`SELECT c.id,c.monitor_id,c.checked_at,c.code,c.latency_ms,c.success,c.error,t.check_id,t.dns_ms,t.tcp_ms,t.tls_ms,t.ttfb_ms,t.remote_ip,t.redirects FROM checks c LEFT JOIN check_timings t ON t.check_id=c.id WHERE c.monitor_id=? ORDER BY c.checked_at DESC,c.id DESC LIMIT ?`, id, limit)
 	if e != nil {
 		return nil, e
 	}
@@ -137,7 +150,10 @@ func (d *DB) Checks(id int64, limit int) ([]Check, error) {
 	for rows.Next() {
 		var c Check
 		var v int
-		e = rows.Scan(&c.ID, &c.MonitorID, &c.CheckedAt, &c.Code, &c.Latency, &v, &c.Error)
+		var timingID, dns, tcp, tls, ttfb, redirects sql.NullInt64
+		var ip sql.NullString
+		e = rows.Scan(&c.ID, &c.MonitorID, &c.CheckedAt, &c.Code, &c.Latency, &v, &c.Error, &timingID, &dns, &tcp, &tls, &ttfb, &ip, &redirects)
+		if timingID.Valid { c.Timing = &CheckTiming{DNSMS: nullableTiming(dns), TCPMS: nullableTiming(tcp), TLSMS: nullableTiming(tls), TTFBMS: nullableTiming(ttfb), RemoteIP: ip.String, Redirects: int(redirects.Int64)} }
 		if e != nil {
 			return nil, e
 		}
@@ -171,14 +187,16 @@ func (d *DB) Record(ctx context.Context, id int64, c Check) error {
 	}
 	defer tx.Rollback()
 	var status, name, targetURL string
-	var failures, successes int
-	e = tx.QueryRowContext(ctx, `SELECT status,failures,successes,name,url FROM monitors WHERE id=?`, id).Scan(&status, &failures, &successes, &name, &targetURL)
+	var failures, successes, enabled int
+	e = tx.QueryRowContext(ctx, `SELECT status,failures,successes,name,url,enabled FROM monitors WHERE id=?`, id).Scan(&status, &failures, &successes, &name, &targetURL, &enabled)
 	if errors.Is(e, sql.ErrNoRows) {
 		return nil
 	}
 	if e != nil {
 		return e
 	}
+	if enabled==0 {return nil}
+	previousFailures:=failures
 	ok := 0
 	if c.Success {
 		ok = 1
@@ -195,8 +213,12 @@ func (d *DB) Record(ctx context.Context, id int64, c Check) error {
 	if c.Success && successes >= 2 {
 		next = "UP"
 	}
-	if _, e = tx.ExecContext(ctx, `INSERT INTO checks(monitor_id,checked_at,code,latency_ms,success,error) VALUES(?,?,?,?,?,?)`, id, c.CheckedAt, c.Code, c.Latency, ok, c.Error); e != nil {
-		return e
+	res, e := tx.ExecContext(ctx, `INSERT INTO checks(monitor_id,checked_at,code,latency_ms,success,error) VALUES(?,?,?,?,?,?)`, id, c.CheckedAt, c.Code, c.Latency, ok, c.Error)
+	if e != nil { return e }
+	checkID, err := res.LastInsertId(); if err != nil { return err }
+	if err=recordObservation(ctx,tx,id,checkID);err!=nil{return err}
+	if c.Timing != nil {
+		if err = insertCheckTiming(ctx, tx, checkID, c.Timing); err != nil { return err }
 	}
 	if _, e = tx.ExecContext(ctx, `UPDATE monitors SET status=?,failures=?,successes=?,last_code=?,last_latency=?,last_error=?,last_checked=? WHERE id=?`, next, failures, successes, c.Code, c.Latency, c.Error, c.CheckedAt, id); e != nil {
 		return e
@@ -217,6 +239,10 @@ func (d *DB) Record(ctx context.Context, id int64, c Check) error {
 			return e
 		}
 	}
+	if c.Success && previousFailures>0 && previousFailures<3 && status=="UP" {
+		if e=recordTransient(ctx,tx,id,previousFailures,c.CheckedAt);e!=nil{return e}
+	}
+	if e=recordSlow(ctx,tx,id,name,targetURL,next,c);e!=nil{return e}
 	return tx.Commit()
 }
 func (d *DB) Prune(ctx context.Context) error {
@@ -225,6 +251,8 @@ func (d *DB) Prune(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
+	if _,e=d.ExecContext(ctx, `DELETE FROM transient_failures WHERE recovered_at < ?`,cutoff);e!=nil{return e}
+	if _,e=d.ExecContext(ctx, `DELETE FROM mass_failures WHERE ended_at<>'' AND ended_at < ?`,cutoff);e!=nil{return e}
 	_, e = d.ExecContext(ctx, `PRAGMA wal_checkpoint(PASSIVE)`)
 	if e != nil {
 		return fmt.Errorf("prune deleted %v rows but checkpoint failed: %w", r, e)

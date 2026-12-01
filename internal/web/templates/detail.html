@@ -20,6 +20,8 @@
   <div class="card stat"><span>Интервал</span><strong>{{.Monitor.Interval}} <em>sec</em></strong></div>
   <div class="card stat"><span>Ошибки подряд</span><strong>{{.Monitor.Failures}}</strong></div>
 </section>
+{{if and .Monitor.Enabled .Monitor.Slow (eq .Monitor.Status "UP")}}<p class="alert">Сайт доступен, но отвечает медленно (порог {{.Monitor.SlowThreshold}} мс).</p>{{end}}
+<p class="muted">Контроль скорости: {{if .Monitor.SlowThreshold}}{{.Monitor.SlowThreshold}} мс{{else}}отключён{{end}}</p>
 {{if .Monitor.LastError}}<p class="alert">{{.Monitor.LastError}}</p>{{end}}
 <section class="card monitor-overview" aria-labelledby="overview-title">
   <div class="cardhead"><h2 id="overview-title">Доступность и скорость</h2><span class="muted">Последние 24 часа</span></div>
@@ -35,12 +37,35 @@
       <small>По проверкам за 24 часа</small>
     </div>
   </div>
+  <dl class="diagnostic-facts">
+    <dt>Доступность по времени наблюдения (оценка)</dt><dd>{{if .Stats.TimeUptime}}{{printf "%.2f" (uptimeValue .Stats.TimeUptime)}}%{{else}}—{{end}}</dd>
+    <dt>Покрытие наблюдением за 24 часа</dt><dd>{{printf "%.2f" .Stats.Coverage}}%</dd>
+    <dt>Время с оценкой доступности</dt><dd>{{.Stats.ObservedSeconds}} сек.</dd>
+  </dl>
+  <p class="muted">Успешные проверки и доступность по времени — разные показатели. Между соседними проверками оценивается состояние по предыдущему результату; длинные пропуски и смена настроек исключаются. Это оценка, а не непрерывное измерение.</p>
   <div class="chart-heading"><h3>Время ответа</h3><span class="muted">Последние 100 проверок · мс</span></div>
   {{if .GraphPoints}}
     <svg viewBox="0 0 500 110" role="img" aria-label="График времени ответа по последним проверкам" class="latency-chart" preserveAspectRatio="none">
       <line x1="0" y1="100" x2="500" y2="100" stroke="currentColor" opacity=".25"/>
       <polyline fill="none" stroke="var(--green)" stroke-width="2.5" vector-effect="non-scaling-stroke" points="{{.GraphPoints}}"/>
     </svg>
+  {{else}}<p class="muted">Проверок ещё нет.</p>{{end}}
+</section>
+<section class="card" aria-labelledby="network-timing-title">
+  <div class="cardhead"><h2 id="network-timing-title">Сетевые этапы</h2><span class="muted">Последняя проверка</span></div>
+  {{with indexOrNil .Checks}}
+    {{if .Timing}}
+    <dl class="diagnostic-facts">
+      <dt>DNS (суммарно)</dt><dd>{{timingMS .Timing.DNSMS}}</dd>
+      <dt>TCP (суммарно)</dt><dd>{{timingMS .Timing.TCPMS}}</dd>
+      <dt>TLS (суммарно)</dt><dd>{{timingMS .Timing.TLSMS}}</dd>
+      <dt>TTFB (первый байт последнего ответа)</dt><dd>{{timingMS .Timing.TTFBMS}}</dd>
+      <dt>Общее время до заголовков / ошибки</dt><dd>{{.Latency}} мс</dd>
+      <dt>IP последнего соединения</dt><dd>{{if .Timing.RemoteIP}}{{.Timing.RemoteIP}} ({{.Timing.IPVersion}}){{else}}—{{end}}</dd>
+      <dt>Перенаправления (разрешённые)</dt><dd>{{.Timing.Redirects}}</dd>
+    </dl>
+    <p class="muted">DNS, TCP и TLS суммируются по попыткам и перенаправлениям. TTFB отсчитывается от начала проверки; показатели не складываются. Тело страницы не загружается полностью.</p>
+    {{else}}<p class="muted">Для этой проверки сетевые измерения отсутствуют.</p>{{end}}
   {{else}}<p class="muted">Проверок ещё нет.</p>{{end}}
 </section>
 <section class="card" aria-labelledby="diagnostics-title">

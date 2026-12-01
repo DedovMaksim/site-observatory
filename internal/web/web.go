@@ -41,6 +41,8 @@ type view struct {
 	Checks                      []storage.Check
 	Incidents                   []storage.Incident
 	ActiveIncidents             int
+	TransientFailures []storage.TransientFailure
+	MassFailures []storage.MassFailure
 	Up, Down, Unknown           int
 	Editing                     bool
 	Telegram                    storage.TelegramSettings
@@ -83,7 +85,7 @@ func New(db *storage.DB, a *auth.Manager, c monitor.Checker, n *notify.Telegram)
 	s.routes()
 	return s, nil
 }
-func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"appVersion": func() string { return version.Current }, "percent": func(x, y int) string {
+func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"uptimeValue": func(v *float64) float64 { if v==nil{return 0};return *v }, "indexOrNil": func(checks []storage.Check) *storage.Check { if len(checks)==0 { return nil }; return &checks[0] }, "timingMS": func(v *int64) string { if v==nil { return "—" }; return fmt.Sprintf("%d мс", *v) }, "appVersion": func() string { return version.Current }, "percent": func(x, y int) string {
 		if y == 0 {
 			return "0"
 		}
@@ -243,7 +245,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "dashboard.html", v)
 }
 func (s *Server) newForm(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, "form.html", view{Title: "Новый монитор", Monitor: storage.Monitor{Interval: 60, Timeout: 10, Enabled: true}})
+	s.render(w, r, "form.html", view{Title: "Новый монитор", Monitor: storage.Monitor{Interval: 60, Timeout: 10, Enabled: true, SlowThreshold: 2000}})
 }
 func parseMonitor(r *http.Request, c monitor.Checker) (storage.Monitor, error) {
 	var m storage.Monitor
@@ -255,6 +257,8 @@ func parseMonitor(r *http.Request, c monitor.Checker) (storage.Monitor, error) {
 	m.Interval, _ = strconv.Atoi(r.PostForm.Get("interval"))
 	m.Timeout, _ = strconv.Atoi(r.PostForm.Get("timeout"))
 	m.Enabled = r.PostForm.Get("enabled") == "on"
+	m.SlowThreshold = 2000
+	if raw:=r.PostForm.Get("slow_threshold");raw!="" { n,err:=strconv.Atoi(raw);if err!=nil||n<0||n>60000{return m,errors.New("порог отклика: от 0 до 60000 мс")};m.SlowThreshold=n }
 	if len(m.Name) < 1 || len(m.Name) > 100 {
 		return m, errors.New("название: от 1 до 100 символов")
 	}
@@ -281,7 +285,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	}
 	manualDate:=strings.TrimSpace(r.PostForm.Get("domain_expiry"))
  if !validDomainDate(manualDate) {w.WriteHeader(400);s.render(w,r,"form.html",view{Title:"Новый монитор",Monitor:m,Error:"Дата домена должна быть в формате YYYY-MM-DD"});return}
- id, e := s.DB.CreateMonitor(m.Name, m.URL, m.Interval, m.Timeout, m.Enabled)
+ id, e := s.DB.CreateMonitor(m.Name, m.URL, m.Interval, m.Timeout, m.Enabled, m.SlowThreshold)
 	if e != nil {
 		http.Error(w, e.Error(), 500)
 		return
@@ -352,7 +356,7 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request) {
 	}
 	manualDate:=strings.TrimSpace(r.PostForm.Get("domain_expiry"))
  if !validDomainDate(manualDate) {w.WriteHeader(400);s.render(w,r,"form.html",view{Title:"Редактировать",Monitor:m,Editing:true,Error:"Дата домена должна быть в формате YYYY-MM-DD"});return}
- if e = s.DB.UpdateMonitor(old.ID, m.Name, m.URL, m.Interval, m.Timeout, m.Enabled); e != nil {
+ if e = s.DB.UpdateMonitor(old.ID, m.Name, m.URL, m.Interval, m.Timeout, m.Enabled, m.SlowThreshold); e != nil {
 		http.Error(w, e.Error(), 500)
 		return
 	}
@@ -377,7 +381,11 @@ func (s *Server) incidents(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, e.Error(), 500)
 		return
 	}
-	s.render(w, r, "incidents.html", view{Title: "Инциденты", Incidents: list})
+	transient,e:=s.DB.TransientFailures(100)
+ if e!=nil{http.Error(w,"database error",500);return}
+ mass,e:=s.DB.MassFailures(50)
+ if e!=nil{http.Error(w,"database error",500);return}
+ s.render(w, r, "incidents.html", view{Title: "Инциденты", Incidents: list, TransientFailures:transient, MassFailures:mass})
 }
 func (s *Server) apiStatus(w http.ResponseWriter, r *http.Request) {
 	list, e := s.DB.Monitors()

@@ -37,17 +37,20 @@ func (d *DB) QueueDailyReport(ctx context.Context, now time.Time, relay bool, pu
 
 func dailyReportLines(ctx context.Context, tx *sql.Tx, now time.Time, publicURL string) ([]string,error) {
 	var total,up,down,unknown,paused int
-	rows, err := tx.QueryContext(ctx,`SELECT name,url,enabled,status,last_error,last_code FROM monitors ORDER BY name,id`)
+	rows, err := tx.QueryContext(ctx,`SELECT m.id,m.name,m.url,m.enabled,m.status,m.last_error,m.last_code,m.last_latency,COALESCE(s.active,0),COALESCE(s.threshold_ms,2000) FROM monitors m LEFT JOIN slow_monitoring s ON s.monitor_id=m.id ORDER BY m.name,m.id`)
 	if err != nil { return nil,err }
-	var unavailable []string
+	var unavailable, slowSites []string
+ var observedIDs []int64
 	for rows.Next() {
 		var name,url,status,reason string
-		var enabled,code int
-		if err = rows.Scan(&name,&url,&enabled,&status,&reason,&code); err != nil { rows.Close(); return nil,err }
+		var enabled,code,slow,threshold int
+		var latency,id int64
+		if err = rows.Scan(&id,&name,&url,&enabled,&status,&reason,&code,&latency,&slow,&threshold); err != nil { rows.Close(); return nil,err }
 		total++
+		if enabled==1{observedIDs=append(observedIDs,id)}
 		switch {
 		case enabled == 0: paused++
-		case status == "UP": up++
+		case status == "UP": up++; if slow==1 {slowSites=append(slowSites,fmt.Sprintf("• %s (%s) — %d мс, порог %d мс",name,url,latency,threshold))}
 		case status == "DOWN":
 			down++
 			unavailable = append(unavailable, fmt.Sprintf("• %s (%s) — %s", name,url,notificationReason(reason,code)))
@@ -89,9 +92,22 @@ func dailyReportLines(ctx context.Context, tx *sql.Tx, now time.Time, publicURL 
 	if err=tx.QueryRowContext(ctx,`SELECT COUNT(CASE WHEN started_at>=? AND started_at<=? THEN 1 END),COUNT(CASE WHEN ended_at>=? AND ended_at<=? THEN 1 END),COUNT(CASE WHEN ended_at='' THEN 1 END) FROM incidents`,since,until,since,until).Scan(&started,&resolved,&active);err!=nil{return nil,err}
 	lines=append(lines,"","📈 За последние 24 часа")
 	if avg.Valid {lines=append(lines,fmt.Sprintf("Средний Uptime (по проверкам): %.2f%%",avg.Float64))} else {lines=append(lines,"Uptime: пока нет данных.")}
-	lines=append(lines,fmt.Sprintf("Новых инцидентов: %d",started),fmt.Sprintf("Устранено: %d",resolved),fmt.Sprintf("Активных инцидентов: %d",active))
-	lines=append(lines,"","🔴 Недоступные сайты")
+	var observed,available,window int64
+ for _,id:=range observedIDs {
+  o,e:=observationBetween(ctx,tx,id,now.Add(-24*time.Hour),now);if e!=nil{return nil,e}
+  observed+=o.ObservedSeconds;available+=o.AvailableSeconds;window+=o.WindowSeconds
+ }
+ if observed>0 {lines=append(lines,fmt.Sprintf("Доступность по времени наблюдения (оценка): %.2f%%",100*float64(available)/float64(observed)))}else{lines=append(lines,"Доступность по времени: недостаточно данных.")}
+ if window>0 {lines=append(lines,fmt.Sprintf("Покрытие наблюдением: %.2f%%",100*float64(observed)/float64(window)))}
+ lines=append(lines,fmt.Sprintf("Новых инцидентов: %d",started),fmt.Sprintf("Устранено: %d",resolved),fmt.Sprintf("Активных инцидентов: %d",active))
+	var transient,mass int
+ if err=tx.QueryRowContext(ctx,`SELECT COUNT(*) FROM transient_failures WHERE recovered_at>=? AND recovered_at<=?`,since,until).Scan(&transient);err!=nil{return nil,err}
+ if err=tx.QueryRowContext(ctx,`SELECT COUNT(*) FROM mass_failures WHERE started_at<=? AND (ended_at='' OR ended_at>=?)`,until,since).Scan(&mass);err!=nil{return nil,err}
+ lines=append(lines,fmt.Sprintf("Кратковременных сбоев: %d",transient),fmt.Sprintf("Возможных массовых сбоев: %d",mass))
+ lines=append(lines,"","🔴 Недоступные сайты")
 	if len(unavailable)==0 {lines=append(lines,"Нет.")} else {lines=append(lines,unavailable...)}
+	lines=append(lines,"","🟠 Медленные сайты")
+	if len(slowSites)==0 {lines=append(lines,"Нет.")} else {lines=append(lines,slowSites...)}
 	rows,err=tx.QueryContext(ctx,`SELECT m.name,m.url,d.tls_expiry FROM diagnostic_results d JOIN monitors m ON m.id=d.monitor_id WHERE m.enabled=1 AND d.tls_expiry<>'' ORDER BY d.tls_expiry,m.name`)
 	if err!=nil{return nil,err}
 	lines=append(lines,"","🔐 SSL-сертификаты: срок до 30 дней")

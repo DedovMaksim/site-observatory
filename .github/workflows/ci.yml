@@ -38,6 +38,8 @@ jobs:
           CGO_ENABLED: '0'
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+      - name: Generate executable SHA-256
+        run: cd dist && sha256sum site-observatory-* > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: site-observatory-${{ matrix.goos }}-${{ matrix.goarch }}

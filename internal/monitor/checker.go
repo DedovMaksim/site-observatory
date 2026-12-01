@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -64,9 +65,11 @@ func (c Checker) resolve(ctx context.Context, host string) ([]net.IP, error) {
 	}
 	return ips, nil
 }
-func (c Checker) Check(ctx context.Context, raw string, timeout int) storage.Check {
-	result := storage.Check{CheckedAt: time.Now().UTC().Format(time.RFC3339)}
+func (c Checker) Check(ctx context.Context, raw string, timeout int) (result storage.Check) {
+	result = storage.Check{CheckedAt: time.Now().UTC().Format(time.RFC3339)}
 	start := time.Now()
+	trace := &requestTiming{start: start}
+	defer func() { result.Timing = trace.snapshot() }()
 	if e := c.ValidateURL(raw); e != nil {
 		result.Error = e.Error()
 		return result
@@ -83,32 +86,34 @@ func (c Checker) Check(ctx context.Context, raw string, timeout int) storage.Che
 		if e != nil {
 			return nil, e
 		}
+		dnsStart := time.Now()
 		ips, e := c.resolve(ctx, host)
+		trace.addDNS(time.Since(dnsStart))
 		if e != nil {
 			return nil, e
 		}
-		var last error
-		for _, ip := range ips {
-			dialer := net.Dialer{Timeout: 5 * time.Second}
-			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
-			if err == nil {
-				return conn, nil
-			}
-			last = err
-		}
-		return nil, last
+		dialer := net.Dialer{}
+		return dialResolved(ctx, network, port, ips, func(ctx context.Context, network, address string) (net.Conn, error) {
+			tcpStart := time.Now()
+			conn, err := dialer.DialContext(ctx, network, address)
+			trace.addTCP(time.Since(tcpStart))
+			return conn, err
+		})
 	}
 	client := &http.Client{Transport: transport, Timeout: time.Duration(timeout) * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return fmt.Errorf("too many redirects")
 		}
-		return c.ValidateURL(req.URL.String())
+		if err := c.ValidateURL(req.URL.String()); err != nil { return err }
+		trace.redirect()
+		return nil
 	}}
 	req, e := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if e != nil {
 		result.Error = e.Error()
 		return result
 	}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace.hooks()))
 	req.Header.Set("User-Agent", "SiteObservatory/0.1 (+self-hosted monitor)")
 	resp, e := client.Do(req)
 	result.Latency = time.Since(start).Milliseconds()
