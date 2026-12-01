@@ -202,8 +202,7 @@ func (d *DB) Record(ctx context.Context, id int64, c Check) error {
 		return e
 	}
 	if next == "DOWN" && status != "DOWN" {
-        msg := fmt.Sprintf("🔴 Сайт недоступен: %s\n%s\nПричина: %s\nВремя (UTC): %s",name,targetURL,c.Error,c.CheckedAt)
-        if c.Error=="" {msg=fmt.Sprintf("🔴 Сайт недоступен: %s\n%s\nHTTP: %d\nВремя (UTC): %s",name,targetURL,c.Code,c.CheckedAt)}
+        msg := fmt.Sprintf("🔴 Сайт недоступен: %s\n%s\nПричина: %s\nВремя проверки: %s", name, targetURL, notificationReason(c.Error, c.Code), notificationTime(c.CheckedAt))
         if e = EnqueueTelegram(ctx,tx,"DOWN",msg); e != nil { return e }
 		_, e = tx.ExecContext(ctx, `INSERT INTO incidents(monitor_id,started_at,reason) VALUES(?,?,?)`, id, c.CheckedAt, c.Error)
 		if e != nil {
@@ -211,7 +210,7 @@ func (d *DB) Record(ctx context.Context, id int64, c Check) error {
 		}
 	}
 	if next == "UP" && status == "DOWN" {
-        msg:=fmt.Sprintf("🟢 Сайт восстановлен: %s\n%s\nHTTP: %d\nВремя (UTC): %s",name,targetURL,c.Code,c.CheckedAt)
+        msg := fmt.Sprintf("🟢 Сайт восстановлен: %s\n%s\nHTTP-статус: %d — сайт доступен\nВремя проверки: %s", name, targetURL, c.Code, notificationTime(c.CheckedAt))
         if e = EnqueueTelegram(ctx,tx,"UP",msg); e != nil { return e }
 		_, e = tx.ExecContext(ctx, `UPDATE incidents SET ended_at=? WHERE monitor_id=? AND ended_at=''`, c.CheckedAt, id)
 		if e != nil {

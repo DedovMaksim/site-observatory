@@ -125,7 +125,7 @@ func (d *DB) RecordSitemapError(ctx context.Context,id int64,scanErr error)error
  if err!=nil{return err}
  // A single failure transition produces one notification, not a message per retry.
  if previousStatus!="ERROR" {
-  alert:=fmt.Sprintf("🔴 Sitemap недоступен: %s\nКарта: %s\nОшибка: %s",name,source,msg)
+  alert:=fmt.Sprintf("🔴 Sitemap недоступен: %s\nКарта: %s\nОшибка: %s",name,source,notificationReason(msg, 0))
   if err=enqueueSitemapAlert(ctx,tx,alert);err!=nil{return err}
  }
  return tx.Commit()

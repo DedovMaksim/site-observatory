@@ -36,6 +36,7 @@ func (d *DB) MigrateTelegram() error {
   next_attempt_at TEXT NOT NULL
  );
  CREATE INDEX IF NOT EXISTS idx_telegram_outbox_due ON telegram_outbox(next_attempt_at);
+ CREATE TABLE IF NOT EXISTS daily_reports (report_date TEXT PRIMARY KEY, queued_at TEXT NOT NULL);
  `)
  return err
 }
