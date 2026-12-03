@@ -193,6 +193,10 @@ func (s *Server) hostingAccountDelete(w http.ResponseWriter,r *http.Request) {
 func (s *Server) hostingServiceSave(w http.ResponseWriter,r *http.Request) {
  aid,err:=id(r)
  if err!=nil||aid<=0 {http.NotFound(w,r);return}
+ if r.PathValue("action")=="delete" {
+  s.hostingServiceDelete(w,r,aid)
+  return
+ }
  service:=storage.HostingService{AccountID:aid,Name:strings.TrimSpace(r.PostForm.Get("service")),Kind:r.PostForm.Get("kind"),ManualExpiry:strings.TrimSpace(r.PostForm.Get("expiry"))}
  if service.Name==""||len(service.Name)>150||!storage.ValidHostingDate(service.ManualExpiry){http.Error(w,"Проверьте название и дату оплаты услуги.",400);return}
  switch service.Kind{case "shared","vps","dedicated","other":default:http.Error(w,"Неизвестный тип услуги.",400);return}
@@ -224,4 +228,17 @@ func (s *Server) hostingServiceMonitor(w http.ResponseWriter,r *http.Request) {
  if errors.Is(err,sql.ErrNoRows){http.NotFound(w,r);return}
  if err!=nil{http.Error(w,"Не удалось изменить привязку сайта",500);return}
  http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
+}
+
+func (s *Server) hostingServiceDelete(w http.ResponseWriter,r *http.Request,aid int64) {
+ sid,err:=strconv.ParseInt(r.PostForm.Get("service_id"),10,64)
+ if err!=nil||sid<=0{http.Error(w,"Некорректная услуга",400);return}
+ if r.PostForm.Get("confirm")!="yes"{http.Error(w,"Подтвердите удаление услуги.",400);return}
+ err=s.DB.DeleteHostingService(aid,sid)
+ switch {
+ case errors.Is(err,sql.ErrNoRows):http.NotFound(w,r)
+ case errors.Is(err,storage.ErrHostingServiceLinked):http.Redirect(w,r,fmt.Sprintf("/hosting?delete_blocked=%d#hosting-account-%d",aid,aid),303)
+ case err!=nil:http.Error(w,"Не удалось удалить услугу",500)
+ default:http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
+ }
 }
