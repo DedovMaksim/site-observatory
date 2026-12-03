@@ -106,10 +106,32 @@
 </form>
 </details>
 <h3>Услуги и связанные сайты</h3>
+<details class="monitor-details hosting-details">
+<summary>+ Добавить услугу</summary>
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/services/create">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Название услуги <input name="service" maxlength="150" required></label>
+<label>Тип услуги <select name="kind"><option value="shared">Виртуальный хостинг</option><option value="vps">VPS / VDS</option><option value="dedicated">Выделенный сервер</option><option value="other">Другая услуга</option></select></label>
+<label>Ручная дата оплаты <input type="date" name="expiry"></label>
+<button class="primary" type="submit">Добавить услугу</button>
+</form>
+</details>
 {{range .ProfileServices}}
 <div class="hosting-service">
 <h4>{{.Name}} · {{.KindLabel}}</h4>
 <p class="muted">Ручная дата оплаты: {{if .HasDate}}{{.ManualExpiry}} · {{.DaysLeft}} дн.{{else}}Не указана{{end}}</p>
+<details class="monitor-details hosting-details">
+<summary>Редактировать услугу</summary>
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/services/edit">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="service_id" value="{{.ID}}">
+<label>Название услуги <input name="service" value="{{.Name}}" maxlength="150" required></label>
+<label>Тип услуги <select name="kind"><option value="shared" {{if eq .Kind "shared"}}selected{{end}}>Виртуальный хостинг</option><option value="vps" {{if eq .Kind "vps"}}selected{{end}}>VPS / VDS</option><option value="dedicated" {{if eq .Kind "dedicated"}}selected{{end}}>Выделенный сервер</option><option value="other" {{if eq .Kind "other"}}selected{{end}}>Другая услуга</option></select></label>
+<label>Ручная дата оплаты <input type="date" name="expiry" value="{{.ManualExpiry}}"></label>
+<p class="muted">Очистите дату и сохраните, чтобы убрать ручной срок оплаты.</p>
+<button class="primary" type="submit">Сохранить услугу</button>
+</form>
+</details>
 {{if .Sites}}<div class="tablewrap"><table><thead><tr><th>Монитор</th><th>URL</th></tr></thead><tbody>{{range .Sites}}<tr><td><a href="/monitors/{{.ID}}">{{.Name}}</a></td><td class="break-text">{{.URL}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">Нет связанных сайтов.</p>{{end}}
 </div>
 {{else}}<p class="muted">Услуги пока не добавлены.</p>{{end}}
