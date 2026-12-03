@@ -128,7 +128,7 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    checked, parseErr := time.Parse(time.RFC3339,row.Billing.CheckedAt)
    switch {
    case row.Billing.LastError != "": row.APIState = "Ошибка синхронизации"; row.Attention = true
-   case parseErr != nil || now.Sub(checked)>36*time.Hour: row.APIState = "Данные устарели"; row.Attention = true
+   case parseErr != nil || checked.After(now) || now.Sub(checked)>36*time.Hour: row.APIState = "Данные устарели"; row.Attention = true
    default:
     row.APIState = "Подключён"
     if row.Billing.Days <= 30 { row.Attention = true }
@@ -137,6 +137,8 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
   if row.Attention { v.HostingAttentionCount++ }
   v.HostingSummary = append(v.HostingSummary,row)
  }
+ v.HostingFilter = readHostingFilter(r,accounts)
+ v.HostingSummary = filterHostingSummary(v.HostingSummary,v.HostingFilter)
  s.render(w,r,"hosting-dashboard.html",v)
 }
 
@@ -311,4 +313,61 @@ func (s *Server) hostingDashboardMatches(w http.ResponseWriter,r *http.Request){
  if account.Provider=="spaceweb"{v.HostingMatches,err=s.Hosting.MatchesSpaceWeb(r.Context(),aid,sid)}else{v.HostingMatches,err=s.Hosting.Matches(r.Context(),aid,sid)}
  if err!=nil{v.HostingError="Не удалось получить список сайтов через API. Проверьте подключение."}else{v.HostingMatchDone=true}
  s.render(w,r,"hosting-dashboard-matches.html",v)
+}
+
+type hostingFilter struct {
+ Search, Provider, Status string
+ Providers []string
+}
+
+func readHostingFilter(r *http.Request,accounts []storage.HostingAccount) hostingFilter {
+ q:=r.URL.Query()
+ f:=hostingFilter{Search:strings.TrimSpace(q.Get("q")),Status:q.Get("status")}
+ seen:=map[string]bool{}
+ for _,a:=range accounts{
+  if !seen[a.Provider]{seen[a.Provider]=true;f.Providers=append(f.Providers,a.Provider)}
+ }
+ if seen[q.Get("provider")]{f.Provider=q.Get("provider")}
+ switch f.Status{
+ case "attention","critical","api","manual","unknown","error":
+ default:f.Status=""
+ }
+ return f
+}
+
+func hostingNearestDays(row hostingSummary)(int,bool){
+ days,known:=row.ManualDays,row.ManualDate!=""
+ if row.Billing.Connected&&row.APIState=="Подключён"&&(!known||row.Billing.Days<days){
+  days,known=row.Billing.Days,true
+ }
+ return days,known
+}
+
+func filterHostingSummary(rows []hostingSummary,f hostingFilter)[]hostingSummary{
+ out:=make([]hostingSummary,0,len(rows))
+ search:=strings.ToLower(strings.TrimSpace(f.Search))
+ for _,row:=range rows{
+  if f.Provider!=""&&row.Account.Provider!=f.Provider{continue}
+  days,known:=hostingNearestDays(row)
+  switch f.Status{
+  case "attention":if !row.Attention{continue}
+  case "critical":if !known||days>7{continue}
+  case "api":if !row.Billing.Connected{continue}
+  case "manual":if row.Billing.Connected{continue}
+  case "unknown":if known{continue}
+  case "error":if !row.Billing.Connected||row.APIState=="Подключён"{continue}
+  }
+  if search!=""{
+   values:=[]string{row.Account.Provider,hostingProviderName(row.Account.Provider),row.Account.Name,row.Account.Login}
+   for _,service:=range row.ProfileServices{
+    values=append(values,service.Name,service.KindLabel)
+    for _,site:=range service.Sites{values=append(values,site.Name,site.URL)}
+   }
+   found:=false
+   for _,value:=range values{if strings.Contains(strings.ToLower(value),search){found=true;break}}
+   if !found{continue}
+  }
+  out=append(out,row)
+ }
+ return out
 }
