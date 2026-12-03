@@ -25,6 +25,7 @@ type HostingBinding struct {
 	Account HostingAccount
 	Service HostingService
  Billing HostingBilling
+ SpaceWeb SpaceWebBilling
 }
 
 // Credentials will be stored separately when the encrypted API adapter is
@@ -52,7 +53,13 @@ func (d *DB) MigrateHosting() error {
 	CREATE INDEX IF NOT EXISTS idx_monitor_hosting_service ON monitor_hosting(service_id);
  CREATE TABLE IF NOT EXISTS hosting_alert_state (scope TEXT NOT NULL, entity_id INTEGER NOT NULL, cycle TEXT NOT NULL, level INTEGER NOT NULL, PRIMARY KEY(scope,entity_id));
  CREATE TABLE IF NOT EXISTS hosting_billing (account_id INTEGER PRIMARY KEY REFERENCES hosting_accounts(id) ON DELETE CASCADE, ciphertext TEXT NOT NULL, plan TEXT NOT NULL, balance REAL NOT NULL, days INTEGER NOT NULL, checked_at TEXT NOT NULL, attempted_at TEXT NOT NULL, last_error TEXT NOT NULL DEFAULT '');
-	`)
+	CREATE TABLE IF NOT EXISTS hosting_spaceweb_details (
+ account_id INTEGER PRIMARY KEY REFERENCES hosting_billing(account_id) ON DELETE CASCADE,
+ bonus_balance REAL,
+ account_status TEXT NOT NULL,
+ block_date TEXT NOT NULL
+ );
+ `)
 	return err
 }
 
