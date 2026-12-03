@@ -22,3 +22,23 @@ document.querySelectorAll('select[data-hosting-provider]').forEach(select=>{
  kind?.addEventListener('change',sync);
  sync();
 });
+
+/* Hosting dashboard: native details remain usable without JavaScript. */
+(()=>{
+ const profiles = [...document.querySelectorAll('details[data-hosting-profile]')];
+ if(!profiles.length)return;
+ const openTarget = ()=>{
+  const target=profiles.find(profile=>'#'+profile.id===location.hash);
+  if(target){target.open=true;target.scrollIntoView({block:'start'});}
+ };
+ document.querySelectorAll('a[href^="#hosting-account-"]').forEach(link=>{
+  link.addEventListener('click',()=>{
+   const target=profiles.find(profile=>'#'+profile.id===link.hash);
+   if(target)target.open=true;
+  });
+ });
+ document.querySelector('[data-hosting-expand]')?.addEventListener('click',()=>profiles.forEach(profile=>profile.open=true));
+ document.querySelector('[data-hosting-collapse]')?.addEventListener('click',()=>profiles.forEach(profile=>profile.open=false));
+ window.addEventListener('hashchange',openTarget);
+ openTarget();
+})();
