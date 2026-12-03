@@ -439,3 +439,21 @@ func (row hostingSummary) AttentionLabel()string{
  if _,known:=hostingNearestDays(row);known{return "Норма"}
  return "Нет сроков"
 }
+
+ // Format display dates only; ISO values remain unchanged in storage and forms.
+func hostingDate(value string)string{
+ if value==""{return "—"}
+ t,err:=time.Parse("2006-01-02",value)
+ if err!=nil{return value}
+ return t.Format("02.01.2006")
+}
+func hostingTimestamp(value string)string{
+ if value==""{return "—"}
+ t,err:=time.Parse(time.RFC3339,value)
+ if err!=nil{return value}
+ zone:=os.Getenv("APP_TIMEZONE")
+ if zone==""{zone="Europe/Moscow"}
+ loc,err:=time.LoadLocation(zone)
+ if err!=nil{loc=time.UTC}
+ return t.In(loc).Format("02.01.2006 15:04 MST")
+}
