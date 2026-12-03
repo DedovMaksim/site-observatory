@@ -77,6 +77,8 @@ type view struct {
 	PageBefore,PageAfter int
 	PageAlertPending,PageAlertActive int
  HostingAccounts []storage.HostingAccount
+ HostingSummary []hostingSummary
+ HostingServiceCount, HostingSiteCount, HostingAttentionCount int
  HostingBindings []storage.HostingBinding
  HostingOptions []storage.HostingBinding
  HostingError string
