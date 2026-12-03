@@ -198,3 +198,9 @@
  .hosting-dashboard .hosting-delete-form button{justify-self:stretch}
  .hosting-dashboard .cardhead>div{display:flex;flex-wrap:wrap;gap:8px}
 }
+
+/* Improve warning contrast on the light hosting dashboard. */
+html[data-theme=light] .hosting-dashboard .domain-warning,
+html[data-theme=light] .hosting-dashboard .hosting-summary-table td small .domain-warning,
+html[data-theme=light] .hosting-panel .domain-warning{color:#925600}
+.hosting-dashboard .hosting-summary-table td small{word-break:normal;overflow-wrap:anywhere}
