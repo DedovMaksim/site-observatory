@@ -31,6 +31,26 @@ func hostingProviderName(provider string) string {
 	}
 }
 
+type hostingProfileSite struct {
+ ID int64
+ Name, URL string
+}
+
+type hostingProfileService struct {
+ storage.HostingService
+ KindLabel string
+ Sites []hostingProfileSite
+}
+
+func hostingKindName(kind string) string {
+ switch kind {
+ case "shared": return "Виртуальный хостинг"
+ case "vps": return "VPS / VDS"
+ case "dedicated": return "Выделенный сервер"
+ default: return "Другая услуга"
+ }
+}
+
 type hostingSummary struct {
  Account storage.HostingAccount
  Services, Sites int
@@ -40,6 +60,8 @@ type hostingSummary struct {
  BlockDate string
  APIState string
  Attention bool
+ ProfileServices []hostingProfileService
+ SpaceWeb storage.SpaceWebBilling
 }
 
 func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
@@ -61,6 +83,18 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    row.Services++
    service := binding.Service
    service.Calculate(now)
+   profileService := hostingProfileService{HostingService:service, KindLabel:hostingKindName(service.Kind)}
+   sites, queryErr := s.DB.Query("SELECT m.id,m.name,m.url FROM monitor_hosting mh JOIN monitors m ON m.id=mh.monitor_id WHERE mh.service_id=? ORDER BY m.name,m.id",service.ID)
+   if queryErr != nil { http.Error(w,"Не удалось загрузить сайты услуги",500); return }
+   for sites.Next() {
+    var site hostingProfileSite
+    if queryErr = sites.Scan(&site.ID,&site.Name,&site.URL); queryErr != nil { sites.Close(); http.Error(w,"Не удалось загрузить сайт услуги",500); return }
+    profileService.Sites = append(profileService.Sites,site)
+   }
+   queryErr = sites.Err()
+   sites.Close()
+   if queryErr != nil { http.Error(w,"Не удалось загрузить сайты услуги",500); return }
+   row.ProfileServices = append(row.ProfileServices,profileService)
    if service.HasDate && (row.ManualDate == "" || service.ManualExpiry < row.ManualDate) {
     row.ManualDate, row.ManualDays = service.ManualExpiry, service.DaysLeft
    }
@@ -70,6 +104,7 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    var sw storage.SpaceWebBilling
    sw, err = s.DB.SpaceWebBilling(a.ID)
    row.Billing, row.BlockDate = sw.HostingBilling, sw.BlockDate
+   row.SpaceWeb = sw
   } else if a.Provider == "beget" {
    row.Billing, err = s.DB.HostingBilling(a.ID)
   } else { err = nil }
