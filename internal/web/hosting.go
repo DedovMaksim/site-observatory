@@ -10,7 +10,6 @@ import (
  "strconv"
  "strings"
  "example.com/site-observatory/internal/hosting"
- "example.com/site-observatory/internal/storage"
 )
 
 func(s *Server) loadHosting(v *view){
