@@ -6,6 +6,8 @@ import (
  "errors"
  "os"
  "time"
+ "strings"
+ "fmt"
 
  "example.com/site-observatory/internal/storage"
 )
@@ -124,4 +126,20 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
   v.HostingSummary = append(v.HostingSummary,row)
  }
  s.render(w,r,"hosting-dashboard.html",v)
+}
+
+func (s *Server) hostingAccountCreate(w http.ResponseWriter, r *http.Request) {
+ provider, err := resolveHostingProvider(r.PostForm.Get("provider"),r.PostForm.Get("provider_custom"))
+ name := strings.TrimSpace(r.PostForm.Get("account"))
+ login := strings.TrimSpace(r.PostForm.Get("login"))
+ if err != nil || name == "" || len(name)>150 || len(login)>150 {
+  http.Error(w,"Укажите провайдера и название аккаунта (до 150 символов). Логин необязателен.",http.StatusBadRequest)
+  return
+ }
+ id, err := s.DB.CreateHostingAccount(storage.HostingAccount{Provider:provider,Name:name,Login:login})
+ if err != nil {
+  http.Error(w,"Не удалось создать аккаунт хостинга",http.StatusInternalServerError)
+  return
+ }
+ http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",id),http.StatusSeeOther)
 }
