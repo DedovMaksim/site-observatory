@@ -140,3 +140,5 @@
 @media(max-width:740px){.hosting-panel .hosting-fields,.hosting-panel .diagnostic-facts{grid-template-columns:minmax(0,1fr)}.hosting-panel .diagnostic-facts{gap:4px}.hosting-panel .diagnostic-facts dd{margin-bottom:8px}.hosting-panel .hosting-form button{justify-self:stretch;width:100%}.hosting-panel .hosting-service{padding:12px}}
 
 .hosting-panel [data-hosting-custom][hidden]{display:none}
+
+.hosting-panel button:disabled,.hosting-panel input:disabled{opacity:.55;cursor:not-allowed}

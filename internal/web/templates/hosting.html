@@ -9,6 +9,7 @@
 <dt>Аккаунт</dt><dd>{{.Account.Name}}{{if .Account.Login}} ({{.Account.Login}}){{end}} · #{{.Account.ID}}</dd>
 <dt>Услуга</dt><dd>{{.Service.Name}} · {{.Service.Kind}}</dd>
 <dt>Оплачен до</dt><dd>{{if .Service.HasDate}}{{.Service.ManualExpiry}} · <span class="domain-status {{if le .Service.DaysLeft 7}}domain-critical{{else if le .Service.DaysLeft 30}}domain-warning{{else}}domain-safe{{end}}">{{if lt .Service.DaysLeft 0}}Срок истёк ({{.Service.DaysLeft}} дн.){{else if eq .Service.DaysLeft 0}}Сегодня{{else}}Осталось {{.Service.DaysLeft}} дн.{{end}}</span>{{else}}Не указано{{end}}</dd>
+<dt>Режим мониторинга</dt><dd>{{if .Billing.Connected}}{{if .Billing.LastError}}API: ошибка синхронизации{{else}}Автоматический через API{{end}}{{else}}Ручной{{end}}</dd>
 <dt>Источник даты</dt><dd>{{if .Service.HasDate}}Вручную{{else}}Нет данных{{end}}</dd>
 {{if .Billing.Connected}}<dt>Тариф Beget</dt><dd>{{.Billing.Plan}}</dd><dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd><dt>Дней до блокировки (на момент проверки)</dt><dd>{{.Billing.Days}}</dd><dt>Последняя успешная синхронизация</dt><dd>{{.Billing.CheckedAt}} UTC</dd>{{if .Billing.LastError}}<dt>Состояние API</dt><dd class="down">{{.Billing.LastError}} · данные могут устареть</dd>{{end}}{{end}}
 </dl>
@@ -17,11 +18,21 @@
 {{if .Account.Login}}<form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="api_connect"><input type="hidden" name="account_id" value="{{.Account.ID}}"><label>Отдельный API-пароль <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label><button class="primary" type="submit">Проверить и подключить / заменить пароль</button></form>{{else}}<p>Для подключения нужен аккаунт с указанным логином.</p>{{end}}
 {{if .Billing.Connected}}<form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="account_id" value="{{.Account.ID}}"><button name="action" value="api_refresh">Обновить данные</button><button class="danger" name="action" value="api_disconnect">Отключить API</button></form><form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting/matches"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.Service.ID}}"><button>Найти связанные сайты</button></form>{{end}}
 <p class="muted">Баланс и прогноз блокировки относятся ко всему аккаунту. Ручная дата услуги сохраняется отдельно.</p></details>{{end}}
+{{if and (eq .Account.Provider "spaceweb") (eq .Service.Kind "shared")}}
+<details class="monitor-details hosting-details"><summary>SpaceWeb API — в разработке</summary>
+<div class="hosting-form">
+<label>Bearer-токен <input type="password" disabled autocomplete="off" placeholder="Подключение пока недоступно"></label>
+<p class="muted">Для подключения потребуется токен SpaceWeb. Основной пароль не нужен. Пока используйте ручную дату оплаты.</p>
+<button type="button" disabled>Проверить и подключить</button>
+</div></details>
+{{else if not (and (eq .Account.Provider "beget") (eq .Service.Kind "shared"))}}
+<p class="muted">Для этого провайдера и типа услуги доступен ручной мониторинг.</p>
+{{else if not $.HostingAPIAvailable}}<p class="muted">API временно недоступен. Ручная дата сохраняется.</p>{{end}}
 <form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="action" value="expiry">
 <input type="hidden" name="service_id" value="{{.Service.ID}}">
-<label>Дата окончания оплаты <input type="date" name="expiry" value="{{.Service.ManualExpiry}}"></label>
+<label>{{if .Billing.Connected}}Резервная дата окончания оплаты{{else}}Дата окончания оплаты{{end}} <input type="date" name="expiry" value="{{.Service.ManualExpiry}}"></label>
 <button class="primary" type="submit">Сохранить дату</button>
 <p class="muted">Дата общая для всех сайтов этой услуги. Пустое поле удаляет дату.</p>
 </form>
@@ -64,11 +75,12 @@
 </select></label>
 <label data-hosting-custom>Название другого провайдера <input name="provider_custom" maxlength="100" placeholder="Если выбран другой хостинг"></label>
 <label>Название аккаунта <input name="account" maxlength="150" required></label>
-<label>Логин (необязательно) <input name="login" maxlength="150"></label>
+<label><span data-hosting-login-label>Логин (необязательно)</span><input name="login" maxlength="150" autocomplete="off"></label>
 <label>Название услуги <input name="service" maxlength="150" required></label>
 <label>Тип <select name="kind"><option value="shared">Виртуальный хостинг</option><option value="vps">VPS / VDS</option><option value="dedicated">Выделенный сервер</option><option value="other">Другой</option></select></label>
 <label>Дата окончания оплаты (необязательно) <input type="date" name="expiry"></label>
 </div>
+<p class="muted" data-hosting-provider-hint>Сначала создайте аккаунт и услугу. Ручная дата доступна для всех провайдеров.</p>
 <button class="primary" type="submit">Создать и привязать</button>
 </form></details>
 <p class="muted">Для ручного мониторинга API-пароли не требуются. Отвязка не удаляет аккаунт или услугу.</p>
