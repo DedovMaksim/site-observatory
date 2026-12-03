@@ -5,7 +5,7 @@
 {{range .HostingBindings}}
 <div class="hosting-service">
 <dl class="diagnostic-facts">
-<dt>Провайдер</dt><dd>{{.Account.Provider}}</dd>
+<dt>Провайдер</dt><dd>{{hostingProvider .Account.Provider}}</dd>
 <dt>Аккаунт</dt><dd>{{.Account.Name}}{{if .Account.Login}} ({{.Account.Login}}){{end}} · #{{.Account.ID}}</dd>
 <dt>Услуга</dt><dd>{{.Service.Name}} · {{.Service.Kind}}</dd>
 <dt>Оплачен до</dt><dd>{{if .Service.HasDate}}{{.Service.ManualExpiry}} · <span class="domain-status {{if le .Service.DaysLeft 7}}domain-critical{{else if le .Service.DaysLeft 30}}domain-warning{{else}}domain-safe{{end}}">{{if lt .Service.DaysLeft 0}}Срок истёк ({{.Service.DaysLeft}} дн.){{else if eq .Service.DaysLeft 0}}Сегодня{{else}}Осталось {{.Service.DaysLeft}} дн.{{end}}</span>{{else}}Не указано{{end}}</dd>
