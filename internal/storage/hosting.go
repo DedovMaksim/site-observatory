@@ -276,3 +276,23 @@ func (d *DB) ChangeHostingServiceMonitor(aid,sid,mid int64,link bool) error {
  if err!=nil{return err}
  return tx.Commit()
 }
+
+var ErrHostingServiceLinked = errors.New("hosting service has linked monitors")
+
+// DeleteHostingService removes an unused service and its manual alert state.
+// Account-level billing and other services are intentionally preserved.
+func (d *DB) DeleteHostingService(aid,sid int64) error {
+ tx,err:=d.Begin();if err!=nil{return err}
+ defer tx.Rollback()
+ result,err:=tx.Exec(`DELETE FROM hosting_services WHERE id=? AND account_id=? AND NOT EXISTS (SELECT 1 FROM monitor_hosting WHERE service_id=hosting_services.id)`,sid,aid)
+ if err!=nil{return err}
+ n,err:=result.RowsAffected();if err!=nil{return err}
+ if n==0 {
+  var exists int
+  if err=tx.QueryRow("SELECT COUNT(*) FROM hosting_services WHERE id=? AND account_id=?",sid,aid).Scan(&exists);err!=nil{return err}
+  if exists==0{return sql.ErrNoRows}
+  return ErrHostingServiceLinked
+ }
+ if _,err=tx.Exec("DELETE FROM hosting_alert_state WHERE scope='manual' AND entity_id=?",sid);err!=nil{return err}
+ return tx.Commit()
+}
