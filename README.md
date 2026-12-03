@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.9.4 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.9.5 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -203,7 +203,7 @@ go build ./cmd/mcp
 
 GitHub Actions runs static checks, race-enabled tests and cross-builds for Windows AMD64, Linux AMD64 and Linux ARM64. **Passing CI does not replace production smoke tests.**
 
-The project is currently an evolving **v0.9.4 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
+The project is currently an evolving **v0.9.5 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
 
 ## Author and licensing
 
@@ -247,7 +247,7 @@ Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DA
 - Upgrading from v0.9.1/v0.9.2 creates additive SQLite tables automatically. Preserve the existing database, keys and environment. The first daily report may be queued immediately after startup if today's scheduled time has passed. Test on a database copy and keep a verified offline backup before deployment.
 - CI artifacts now include a SHA-256 checksum for the actual executable. Use that checksum (not the ZIP digest) with the update script.
 
-## Hosting monitoring (v0.9.4 Beta)
+## Hosting monitoring (v0.9.5 Beta)
 
 Open a monitor's Hosting section. Create a provider/account/service or attach an existing service. Multiple sites may share a service; separate customer accounts remain separate even with the same provider. DNS suggestions are advisory, not proof of hosting ownership. Enter an optional manual paid-until date; clearing it removes the date for all sites linked to that service.
 
@@ -257,4 +257,24 @@ Telegram alerts use thresholds 30, 14, 7, 1 and 0 days, with durable deduplicati
 
 API passwords are encrypted with AES-256-GCM using a separate 32-byte `hosting.key` in DATA_DIR and account-specific authenticated data. Never share or commit keys, passwords or database backups. Use HTTPS for the admin panel. The backup script copies the SQLite snapshot and available timestamped session, Telegram and hosting keys. Restore matching files under their original names while the service is stopped, with service ownership and private permissions. If a hosting key is missing while stored credentials exist, the API runner is disabled; restore the matching key. Do not overwrite or regenerate it. Keep an offline backup before migration. Hosting tables are additive; validate migration and restoration on a database copy before deploying.
 
-Limitations: Beget is the only implemented automatic provider; other providers use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting section is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
+Limitations: automatic monitoring supports Beget and SpaceWeb shared hosting; other providers and service types use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting section is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
+
+### SpaceWeb (v0.9.5 Beta)
+
+Select SpaceWeb when creating a shared-hosting account and service. Obtain a Bearer token using the provider's documented JSON-RPC authentication API (https://apidoc.sweb.ru/); supply the token in the SpaceWeb API section, not the main account password. The app verifies the token via `pay/index` before storing encrypted credentials. The app itself does not request or store the SpaceWeb account password. Token lifetime and read-only scope have not been established; treat it as a privileged secret, rotate if exposed, and replace it when authorization expires. Use a dedicated test account for development.
+
+The adapter retrieves real balance, optional bonus balance, account status, predicted blocking date and days remaining. A zero balance during a trial does not by itself mean the account is blocked. The forecast is separate from the manual paid-until date. Refresh runs per linked account approximately every 24 hours; manual refresh and disconnect are available. Failed refreshes preserve the last successful snapshot, and the morning report marks failed or stale data. Disconnect removes locally stored credentials and billing snapshot; it does not revoke the provider token. The provider API calls are restricted to reading account information and technical site names, not changing services or making payments.
+
+Technical domain suggestions use the first page of `sites/index` (20 requested records). Custom-domain discovery and complete pagination are not implemented. Confirm all suggested bindings manually. SpaceWeb has been tested with a trial account using standalone API requests; the integrated UI, paid-account response variations, token lifetime, and actual Telegram delivery require additional smoke tests.
+
+SQLite migration adds `hosting_spaceweb_details` without removing existing tables. Keep `hosting.key` together with the database and other keys. Do not copy production data into an untrusted development environment.
+
+### v0.9.5 release checklist
+
+- Run `go test ./...`, `go vet ./...`, and CI race tests/cross-builds.
+- Test a new manual account, an existing Beget binding, and a SpaceWeb trial account. Verify a valid token, a rejected replacement, refresh, technical-domain suggestions, disconnect, and persistence after restart.
+- Verify that a manual date stays unchanged after API connect/refresh/disconnect; check report and alert deduplication using a separate test Telegram destination.
+- Check the animated brand indicator in light/dark mode and reduced-motion mode. It is decorative, not a live health signal.
+- Test migration and restore on a database copy; verify executable SHA-256 and matching backup keys before upgrading a production instance.
+
+CI also supplies separate `site-observatory-apikey-<os>-<arch>` archives with their own SHA256SUMS. On Linux, run the verified utility as the service user against the configured DATA_DIR, not the default relative directory. Stop the service before key provisioning and restart afterward. Never publish keys or tokens.
