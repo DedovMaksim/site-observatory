@@ -245,3 +245,13 @@ func (d *DB) DeleteHostingAccount(aid int64) error {
  }
  return tx.Commit()
 }
+
+func (d *DB) UpdateHostingService(s HostingService) error {
+ s.Name=strings.TrimSpace(s.Name)
+ if s.ID<=0 || s.AccountID<=0 || s.Name=="" || len(s.Name)>150 || !ValidHostingDate(s.ManualExpiry) {return errors.New("invalid hosting service")}
+ switch s.Kind {case "shared","vps","dedicated","other":default:return errors.New("invalid hosting kind")}
+ result,err:=d.Exec(`UPDATE hosting_services SET name=?,kind=?,manual_expiry=? WHERE id=? AND account_id=?`,s.Name,s.Kind,s.ManualExpiry,s.ID,s.AccountID)
+ if err!=nil{return err}
+ n,err:=result.RowsAffected();if err!=nil{return err};if n==0{return sql.ErrNoRows}
+ return nil
+}
