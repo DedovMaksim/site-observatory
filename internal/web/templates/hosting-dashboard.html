@@ -1,0 +1,16 @@
+{{template "head" .}}
+<section class="card" aria-labelledby="hosting-dashboard-title">
+<div class="cardhead"><h1 id="hosting-dashboard-title">Хостинги</h1></div>
+<p class="muted">Аккаунты хостингов: {{len .HostingAccounts}}</p>
+{{range .HostingAccounts}}
+<details class="monitor-details hosting-details" id="hosting-account-{{.ID}}">
+<summary>{{hostingProvider .Provider}} — {{.Name}}</summary>
+<dl class="diagnostic-facts">
+<dt>Провайдер</dt><dd>{{hostingProvider .Provider}}</dd>
+<dt>Аккаунт</dt><dd>{{.Name}}</dd>
+<dt>Логин</dt><dd>{{if .Login}}{{.Login}}{{else}}Не указан{{end}}</dd>
+</dl>
+</details>
+{{else}}<p>Аккаунты хостингов пока не добавлены.</p>{{end}}
+</section>
+{{template "foot" .}}
