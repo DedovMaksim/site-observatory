@@ -126,3 +126,18 @@ func TestHostingSummarySorting(t *testing.T){
   for i,id:=range tc.want{if got[i].Account.ID!=id{t.Fatalf("%s index %d: got %d want %d",tc.order,i,got[i].Account.ID,id)}}
  }
 }
+
+func TestHostingStatusColors(t *testing.T){
+ for _,tc:=range []struct{days int;class string}{{-1,"domain-critical"},{0,"domain-critical"},{7,"domain-critical"},{8,"domain-warning"},{30,"domain-warning"},{31,"domain-safe"}}{
+  if got:=hostingDaysClass(tc.days);got!=tc.class{t.Fatalf("days %d: %s",tc.days,got)}
+ }
+ for _,tc:=range []struct{row hostingSummary;class,label string}{
+  {hostingSummary{},"domain-unknown","Нет сроков"},
+  {hostingSummary{ManualDate:"2026-12-01",ManualDays:-2,Attention:true},"domain-critical","Просрочено"},
+  {hostingSummary{Billing:storage.HostingBilling{Connected:true,Days:0},APIState:"Данные устарели",Attention:true},"domain-warning","Устаревшие данные"},
+  {hostingSummary{APIState:"Ошибка синхронизации",Attention:true},"domain-critical","Ошибка API"},
+  {hostingSummary{Billing:storage.HostingBilling{Connected:true,Days:45,Balance:0},APIState:"Подключён"},"domain-safe","Норма"},
+ }{
+  if tc.row.AttentionClass()!=tc.class||tc.row.AttentionLabel()!=tc.label{t.Fatalf("status: %s %s",tc.row.AttentionClass(),tc.row.AttentionLabel())}
+ }
+}
