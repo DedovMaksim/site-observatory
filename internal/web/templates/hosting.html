@@ -51,7 +51,18 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="action" value="create">
 <div class="hosting-fields">
-<label>Провайдер <input name="provider" value="{{.HostingSuggested}}" maxlength="100" required placeholder="Beget"></label>
+<label>Провайдер <select name="provider" data-hosting-provider required>
+<option value="" {{if not .HostingSuggested}}selected{{end}}>Выберите провайдера</option>
+<option value="beget" {{if eq .HostingSuggested "beget"}}selected{{end}}>Beget</option>
+<option value="spaceweb" {{if eq .HostingSuggested "spaceweb"}}selected{{end}}>SpaceWeb</option>
+<option value="reg.ru" {{if eq .HostingSuggested "reg.ru"}}selected{{end}}>REG.RU</option>
+<option value="timeweb" {{if eq .HostingSuggested "timeweb"}}selected{{end}}>Timeweb</option>
+<option value="firstvds" {{if eq .HostingSuggested "firstvds"}}selected{{end}}>FirstVDS</option>
+<option value="machost" {{if eq .HostingSuggested "machost"}}selected{{end}}>MacHost</option>
+<option value="hostland" {{if eq .HostingSuggested "hostland"}}selected{{end}}>Hostland</option>
+<option value="other">Другой хостинг</option>
+</select></label>
+<label data-hosting-custom>Название другого провайдера <input name="provider_custom" maxlength="100" placeholder="Если выбран другой хостинг"></label>
 <label>Название аккаунта <input name="account" maxlength="150" required></label>
 <label>Логин (необязательно) <input name="login" maxlength="150"></label>
 <label>Название услуги <input name="service" maxlength="150" required></label>

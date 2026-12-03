@@ -42,7 +42,8 @@ func(s *Server) hostingChange(w http.ResponseWriter,r *http.Request){
  var err error
  switch r.PostForm.Get("action"){
  case "create":
-  provider:=strings.TrimSpace(r.PostForm.Get("provider"))
+  provider,e:=resolveHostingProvider(r.PostForm.Get("provider"),r.PostForm.Get("provider_custom"))
+  if e!=nil{http.Error(w,"Выберите провайдера или укажите его название",400);return}
   name:=strings.TrimSpace(r.PostForm.Get("account"))
   login:=strings.TrimSpace(r.PostForm.Get("login"))
   service:=strings.TrimSpace(r.PostForm.Get("service"))
@@ -95,4 +96,18 @@ func(s *Server) hostingMatches(w http.ResponseWriter,r *http.Request){
  matches,e:=s.Hosting.Matches(r.Context(),aid,sid)
  if e!=nil{v.HostingError="Не удалось получить список сайтов Beget"}else{v.HostingMatches=matches;v.HostingMatchDone=true}
  s.render(w,r,"hosting-matches.html",v)
+}
+
+ // resolveHostingProvider accepts only known selector values or an explicit
+ // custom name. Existing account records are not modified.
+func resolveHostingProvider(value,custom string)(string,error){
+ value=strings.ToLower(strings.TrimSpace(value))
+ switch value{
+ case "beget","spaceweb","reg.ru","timeweb","firstvds","machost","hostland":
+  return value,nil
+ case "other":
+  custom=strings.ToLower(strings.TrimSpace(custom))
+  if custom!=""&&len(custom)<=100{return custom,nil}
+ }
+ return "",errors.New("invalid hosting provider")
 }
