@@ -173,3 +173,12 @@ func TestHostingCombinedFilters(t *testing.T){
  f:=readHostingFilter(httptest.NewRequest("GET","/hosting?provider=missing&status=invalid&sort=invalid&q=%20alpha%20",nil),accounts)
  if f.Provider!=""||f.Status!=""||f.Sort!="provider"||f.Search!="alpha"||len(f.Providers)!=3{t.Fatalf("invalid filter normalization: %+v",f)}
 }
+
+func TestHostingDateFormatting(t *testing.T){
+ t.Setenv("APP_TIMEZONE","UTC")
+ if got:=hostingDate("2026-12-17");got!="17.12.2026"{t.Fatal(got)}
+ if got:=hostingDate("");got!="—"{t.Fatal(got)}
+ if got:=hostingTimestamp("2026-12-03T09:30:00Z");got!="03.12.2026 09:30 UTC"{t.Fatal(got)}
+ t.Setenv("APP_TIMEZONE","Europe/Moscow")
+ if got:=hostingTimestamp("2026-12-03T09:30:00Z");!strings.HasPrefix(got,"03.12.2026 12:30"){t.Fatal(got)}
+}
