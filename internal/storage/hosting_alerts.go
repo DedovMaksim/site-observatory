@@ -12,6 +12,8 @@ type hostingExpiry struct {
  Scope string
  ID int64
  Name, Date, Error string
+ Balance float64
+ Status string
  Days int
  Count int
  Known bool
@@ -46,6 +48,22 @@ func hostingExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpi
   out=append(out,x)
  }
  e=rows.Err();rows.Close();if e!=nil{return nil,e}
+ rows,e=tx.QueryContext(ctx,`SELECT a.id,a.name,b.balance,b.days,b.checked_at,b.last_error,x.block_date,x.account_status,COUNT(DISTINCT m.monitor_id)
+ FROM hosting_billing b JOIN hosting_accounts a ON a.id=b.account_id JOIN hosting_spaceweb_details x ON x.account_id=b.account_id
+ JOIN hosting_services s ON s.account_id=a.id AND s.kind='shared' JOIN monitor_hosting m ON m.service_id=s.id
+ WHERE a.provider='spaceweb' GROUP BY a.id ORDER BY a.id`)
+ if e!=nil{return nil,e}
+ for rows.Next(){
+  var x hostingExpiry;var name,checked string
+  if e=rows.Scan(&x.ID,&name,&x.Balance,&x.Days,&checked,&x.Error,&x.Date,&x.Status,&x.Count);e!=nil{rows.Close();return nil,e}
+  x.Scope="spaceweb";x.Name=fmt.Sprintf("SpaceWeb — %s (#%d)",name,x.ID)
+  stamp,err:=time.Parse(time.RFC3339,checked)
+  if err!=nil||stamp.After(now)||now.Sub(stamp)>36*time.Hour||x.Error!=""{
+   if x.Error==""{x.Error="Данные API устарели"}
+  }else if x.Date==""||!ValidHostingDate(x.Date){x.Error="Некорректная дата блокировки API"}else{x.Known=true}
+  out=append(out,x)
+ }
+ e=rows.Err();rows.Close();if e!=nil{return nil,e}
  return out,nil
 }
 
@@ -61,18 +79,19 @@ func hostingReportLines(ctx context.Context,tx *sql.Tx,now time.Time)([]string,e
  e=tx.QueryRowContext(ctx,`SELECT COUNT(DISTINCT s.account_id),COUNT(DISTINCT s.id),COUNT(DISTINCT m.monitor_id) FROM hosting_services s JOIN monitor_hosting m ON m.service_id=s.id`).Scan(&accounts,&services,&sites)
  if e!=nil{return nil,e}
  type counts struct{ safe,warning,soon,critical,unknown int }
- var manual,api counts
- apiAccounts:=0
+ var manual,api,spaceweb counts
+ apiAccounts,spacewebAccounts:=0,0
  for _,v:=range values{
   c:=&manual
-  if v.Scope=="beget"{c=&api;apiAccounts++}
+  if v.Scope=="beget"{c=&api;apiAccounts++}else if v.Scope=="spaceweb"{c=&spaceweb;spacewebAccounts++}
   switch{case !v.Known:c.unknown++;case v.Days>30:c.safe++;case v.Days>7:c.warning++;case v.Days>1:c.soon++;default:c.critical++}
  }
  lines=append(lines,fmt.Sprintf("Аккаунтов: %d · услуг: %d · сайтов: %d",accounts,services,sites),
  fmt.Sprintf("Аккаунтов с API Beget: %d",apiAccounts),
+ fmt.Sprintf("Аккаунтов с API SpaceWeb: %d",spacewebAccounts),
  fmt.Sprintf("Ручные даты: указано %d из %d услуг",services-manual.unknown,services))
  summary:=func(name string,c counts)string{return fmt.Sprintf("%s: 🟢 >30: %d · 🟡 8–30: %d · 🟠 2–7: %d · 🔴 ≤1: %d · ⚪ нет данных: %d",name,c.safe,c.warning,c.soon,c.critical,c.unknown)}
- lines=append(lines,summary("Ручные сроки (услуги)",manual),summary("Прогноз Beget (аккаунты)",api),"","Ближайшие сроки и проблемы:")
+ lines=append(lines,summary("Ручные сроки (услуги)",manual),summary("Прогноз Beget (аккаунты)",api),summary("Прогноз SpaceWeb (аккаунты)",spaceweb),"","Ближайшие сроки и проблемы:")
 
  n:=0
  for _,v:=range values{
@@ -81,10 +100,11 @@ func hostingReportLines(ctx context.Context,tx *sql.Tx,now time.Time)([]string,e
    if v.Scope=="manual"{lines=append(lines,fmt.Sprintf("• %s — дата оплаты не указана",v.Name));n++}
    continue
   }
-  if v.Days>30{continue}
+  if v.Days>30&&v.Scope!="spaceweb"{continue}
   label:=expiryLabel(v.Days)
-  if v.Scope=="beget"{label=fmt.Sprintf("прогноз Beget: %d дн. до блокировки (на момент проверки)",v.Days)}else{label+=" ("+notificationDate(v.Date)+")"}
-  lines=append(lines,fmt.Sprintf("%s %s — %s; сайтов: %d",expiryIcon(v.Days),v.Name,label,v.Count));n++
+  if v.Scope=="beget"{label=fmt.Sprintf("прогноз Beget: %d дн. до блокировки (на момент проверки)",v.Days)}else if v.Scope=="spaceweb"{label=spaceWebExpiryLabel(v)}else{label+=" ("+notificationDate(v.Date)+")"}
+  icon:=expiryIcon(v.Days);if v.Days>30{icon="🟢"}
+  lines=append(lines,fmt.Sprintf("%s %s — %s; сайтов: %d",icon,v.Name,label,v.Count));n++
  }
  if n==0{lines=append(lines,"Нет услуг с близким сроком оплаты или проблемами синхронизации.")}
  return lines,nil
@@ -103,7 +123,7 @@ func(d *DB) QueueHostingAlerts(ctx context.Context,now time.Time,relay bool)erro
   if !v.Known{continue}
   level:=hostingThreshold(v.Days)
   cycle:=v.Date
-  if v.Scope=="beget"{cycle="api"}
+  if v.Scope=="beget"||v.Scope=="spaceweb"{cycle="api"}
   var prevCycle string;var previous int
   e=tx.QueryRowContext(ctx,`SELECT cycle,level FROM hosting_alert_state WHERE scope=? AND entity_id=?`,v.Scope,v.ID).Scan(&prevCycle,&previous)
   if e==sql.ErrNoRows{previous=31}else if e!=nil{return e}
@@ -114,7 +134,7 @@ func(d *DB) QueueHostingAlerts(ctx context.Context,now time.Time,relay bool)erro
   }
   if level>=previous{continue}
   label:=expiryLabel(v.Days)
-  if v.Scope=="beget"{label=fmt.Sprintf("Прогноз Beget: %d дн. до блокировки (по последней проверке)",v.Days)}else{label="Оплачен до: "+notificationDate(v.Date)+"; "+label}
+  if v.Scope=="beget"{label=fmt.Sprintf("Прогноз Beget: %d дн. до блокировки (по последней проверке)",v.Days)}else if v.Scope=="spaceweb"{label=spaceWebExpiryLabel(v)}else{label="Оплачен до: "+notificationDate(v.Date)+"; "+label}
   msg:=fmt.Sprintf("%s Site Observatory — хостинг\n%s\n%s\nСвязанных сайтов: %d",expiryIcon(v.Days),v.Name,label,v.Count)
   for _,part:=range splitDailyReport([]string{msg}){
    if _,e=tx.ExecContext(ctx,`INSERT INTO telegram_outbox(message,next_attempt_at) VALUES(?,?)`,part,now.UTC().Format(time.RFC3339));e!=nil{return e}
@@ -122,4 +142,9 @@ func(d *DB) QueueHostingAlerts(ctx context.Context,now time.Time,relay bool)erro
   if _,e=tx.ExecContext(ctx,`INSERT INTO hosting_alert_state(scope,entity_id,cycle,level) VALUES(?,?,?,?) ON CONFLICT(scope,entity_id) DO UPDATE SET cycle=excluded.cycle,level=excluded.level`,v.Scope,v.ID,cycle,level);e!=nil{return e}
  }
  return tx.Commit()
+}
+
+func spaceWebExpiryLabel(v hostingExpiry)string{
+ status:=v.Status;if status=="test"{status="тестовый"}
+ return fmt.Sprintf("прогноз блокировки SpaceWeb: %s; %d дн. (на момент проверки); баланс %.2f ₽; статус: %s",notificationDate(v.Date),v.Days,v.Balance,status)
 }

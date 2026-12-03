@@ -1,1 +1,24 @@
 (()=>{const root=document.documentElement;const saved=localStorage.getItem('so-theme');if(saved==='light')root.dataset.theme='light';document.getElementById('theme')?.addEventListener('click',()=>{root.dataset.theme=root.dataset.theme==='light'?'dark':'light';localStorage.setItem('so-theme',root.dataset.theme)});if(location.pathname==='/'&&document.querySelector('table'))setTimeout(()=>location.reload(),30000)})();
+
+/* Provider-specific fields are progressive enhancements; the server validates selection. */
+document.querySelectorAll('select[data-hosting-provider]').forEach(select=>{
+ const form=select.closest('form');
+ const custom=form?.querySelector('[data-hosting-custom]');
+ const input=custom?.querySelector('input');
+ if(!custom||!input)return;
+ const kind=form.querySelector('select[name="kind"]');
+ const hint=form.querySelector('[data-hosting-provider-hint]');
+ const loginLabel=form.querySelector('[data-hosting-login-label]');
+ const sync=()=>{
+  const visible=select.value==='other';
+  custom.hidden=!visible;
+  input.disabled=!visible;
+  input.required=visible;
+  const shared=kind?.value==='shared';
+  if(loginLabel)loginLabel.textContent=shared&&select.value==='beget'?'Логин Beget (нужен для API)':'Логин (необязательно)';
+  if(hint)hint.textContent=shared&&select.value==='beget'?'После создания можно подключить отдельный API-пароль Beget. Ручная дата доступна всегда.':shared&&select.value==='spaceweb'?'SpaceWeb: после создания аккаунта можно подключить Bearer-токен. Ручная дата доступна всегда.':'Для выбранного типа услуги доступен ручной мониторинг.';
+ };
+ select.addEventListener('change',sync);
+ kind?.addEventListener('change',sync);
+ sync();
+});
