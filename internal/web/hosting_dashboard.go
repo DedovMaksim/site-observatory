@@ -410,3 +410,32 @@ func sortHostingSummary(rows []hostingSummary,order string){
   return nameLess(a,b)
  })
 }
+
+func hostingDaysClass(days int)string{
+ switch{case days<=7:return "domain-critical";case days<=30:return "domain-warning";default:return "domain-safe"}
+}
+func hostingDaysLabel(days int)string{
+ switch{case days<0:return fmt.Sprintf("Просрочено на %d дн.",-days);case days==0:return "Сегодня";default:return fmt.Sprintf("%d дн.",days)}
+}
+func hostingAPIClass(state string)string{
+ switch state{case "Подключён":return "domain-safe";case "Ошибка синхронизации":return "domain-critical";case "Данные устарели":return "domain-warning";default:return "domain-unknown"}
+}
+func (row hostingSummary) DeadlineClass()string{
+ if days,known:=hostingNearestDays(row);known{return hostingDaysClass(days)}
+ return "domain-unknown"
+}
+func (row hostingSummary) AttentionClass()string{
+ if days,known:=hostingNearestDays(row);known&&days<=7{return "domain-critical"}
+ if row.APIState=="Ошибка синхронизации"{return "domain-critical"}
+ if row.Attention{return "domain-warning"}
+ return row.DeadlineClass()
+}
+func (row hostingSummary) AttentionLabel()string{
+ if days,known:=hostingNearestDays(row);known&&days<0{return "Просрочено"}
+ if days,known:=hostingNearestDays(row);known&&days<=7{return "Критический срок"}
+ if row.APIState=="Ошибка синхронизации"{return "Ошибка API"}
+ if row.APIState=="Данные устарели"{return "Устаревшие данные"}
+ if row.Attention{return "Требует внимания"}
+ if _,known:=hostingNearestDays(row);known{return "Норма"}
+ return "Нет сроков"
+}
