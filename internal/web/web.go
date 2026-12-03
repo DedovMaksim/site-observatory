@@ -143,6 +143,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /hosting/accounts/{id}/delete", s.require(s.hostingAccountDelete))
 	s.mux.HandleFunc("POST /hosting/accounts/{id}/services/{action}", s.require(s.hostingServiceSave))
 	s.mux.HandleFunc("POST /hosting/accounts/{id}/bindings", s.require(s.hostingServiceMonitor))
+	s.mux.HandleFunc("POST /hosting/accounts/{id}/beget", s.require(s.hostingBegetAPI))
 	s.mux.HandleFunc("GET /domains", s.require(s.domainList))
 	s.mux.HandleFunc("GET /sitemaps", s.require(s.sitemapList))
 	s.mux.HandleFunc("GET /robots", s.require(s.robotsList))
