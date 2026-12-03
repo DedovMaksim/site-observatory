@@ -41,7 +41,7 @@ func(d *DB) HostingCredential(id int64)(HostingCredential,error){
  return c,e
 }
 func(d *DB) DueHostingAccounts(now time.Time)([]int64,error){
- rows,e:=d.Query(`SELECT b.account_id FROM hosting_billing b JOIN hosting_accounts a ON a.id=b.account_id WHERE a.provider='beget' AND b.attempted_at<=? AND EXISTS(SELECT 1 FROM hosting_services s JOIN monitor_hosting m ON m.service_id=s.id WHERE s.account_id=a.id AND s.kind='shared') ORDER BY b.attempted_at,b.account_id LIMIT 100`,now.UTC().Add(-24*time.Hour).Format(time.RFC3339))
+ rows,e:=d.Query(`SELECT b.account_id FROM hosting_billing b JOIN hosting_accounts a ON a.id=b.account_id WHERE a.provider='beget' AND b.attempted_at<=? ORDER BY b.attempted_at,b.account_id LIMIT 100`,now.UTC().Add(-24*time.Hour).Format(time.RFC3339))
  if e!=nil{return nil,e};defer rows.Close()
  ids:=[]int64{}
  for rows.Next(){var id int64;if e=rows.Scan(&id);e!=nil{return nil,e};ids=append(ids,id)}
