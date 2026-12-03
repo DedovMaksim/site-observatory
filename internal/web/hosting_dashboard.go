@@ -77,6 +77,7 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
  if err != nil { loc = time.UTC }
  now := time.Now().In(loc)
  v := view{Title:"Хостинги", HostingAccounts:accounts, HostingServiceCount:len(services)}
+ if r.URL.Query().Get("delete_blocked")!="" {v.HostingError="Удаление заблокировано: сначала отвяжите все связанные мониторы."}
  if err = s.DB.QueryRow("SELECT COUNT(DISTINCT monitor_id) FROM monitor_hosting").Scan(&v.HostingSiteCount); err != nil { http.Error(w,"Не удалось загрузить связи хостингов",500); return }
  for _, a := range accounts {
   row := hostingSummary{Account:a, APIState:"Ручной режим"}
@@ -165,4 +166,17 @@ func (s *Server) hostingAccountEdit(w http.ResponseWriter, r *http.Request) {
 func hostingKnownProvider(p string) bool {
  switch p {case "beget","spaceweb","reg.ru","timeweb","firstvds","machost","hostland": return true}
  return false
+}
+
+func (s *Server) hostingAccountDelete(w http.ResponseWriter,r *http.Request) {
+ aid,err:=id(r)
+ if err!=nil||aid<=0 {http.NotFound(w,r);return}
+ if r.PostForm.Get("confirm")!="yes" {http.Error(w,"Подтвердите удаление профиля.",400);return}
+ err=s.DB.DeleteHostingAccount(aid)
+ switch {
+ case errors.Is(err,sql.ErrNoRows):http.NotFound(w,r)
+ case errors.Is(err,storage.ErrHostingAccountLinked):http.Redirect(w,r,fmt.Sprintf("/hosting?delete_blocked=%d#hosting-account-%d",aid,aid),303)
+ case err!=nil:http.Error(w,"Не удалось удалить профиль хостинга",500)
+ default:http.Redirect(w,r,"/hosting",303)
+ }
 }
