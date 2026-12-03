@@ -28,10 +28,11 @@ func New(db *storage.DB,dir string)(*Runner,error){
  return &Runner{db:db,vault:v,api:hosting.NewBeget(),spaceweb:hosting.NewSpaceWeb()},nil
 }
 func(r *Runner) Connect(ctx context.Context,a storage.HostingAccount,password string)error{
+ if a.Provider!="beget"||a.Login==""{return errors.New("invalid Beget account")}
  r.mu.Lock();defer r.mu.Unlock()
  info,e:=r.api.Account(ctx,a.Login,password);if e!=nil{return e}
  cipher,e:=r.vault.Seal(a.ID,password);if e!=nil{return e}
- return r.db.ConnectHostingBilling(a.ID,cipher,info.Plan,info.Balance,info.DaysToBlock,time.Now())
+ return r.db.ConnectVerifiedBeget(a,cipher,info.Plan,info.Balance,info.DaysToBlock,time.Now())
 }
 func(r *Runner) Disconnect(id int64)error{
  r.mu.Lock();defer r.mu.Unlock()
