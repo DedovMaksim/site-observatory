@@ -132,6 +132,42 @@
 {{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
 </details>
 {{end}}
+{{if eq .Account.Provider "spaceweb"}}
+<details class="monitor-details hosting-details">
+<summary>Управление SpaceWeb API{{if .Billing.Connected}} — подключён{{end}}</summary>
+{{if $.HostingAPIAvailable}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/spaceweb">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="action" value="login">
+<label>Логин SpaceWeb <input name="spaceweb_login" value="{{.Account.Login}}" maxlength="150" autocomplete="off" {{if .Account.Login}}readonly{{end}} required></label>
+<label>Пароль SpaceWeb <input type="password" name="spaceweb_password" autocomplete="new-password" maxlength="1024" required></label>
+<p class="muted">Получение токена по логину и паролю. Пароль используется только для однократной авторизации SpaceWeb; сохраняется только зашифрованный токен. Используйте доверенный экземпляр Site Observatory через HTTPS или локальный интерфейс.</p>
+<button class="primary" type="submit">{{if .Billing.Connected}}Получить и заменить токен{{else}}Получить токен и подключить{{end}}</button>
+</form>
+<details class="monitor-details hosting-details"><summary>У меня уже есть Bearer-токен</summary>
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/spaceweb">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="action" value="connect">
+<label>Bearer-токен <input type="password" name="api_token" autocomplete="new-password" maxlength="4096" required></label>
+<p class="muted">Введите сам токен без префикса Bearer. Токен проверяется и хранится в зашифрованном виде. Подключение не требует связанных сайтов. Основной пароль не требуется.</p>
+<button class="primary" type="submit">{{if .Billing.Connected}}Проверить и заменить токен{{else}}Проверить и подключить{{end}}</button>
+</form>
+</details>
+{{if .Billing.Connected}}
+<form method="post" action="/hosting/accounts/{{.Account.ID}}/spaceweb" class="hosting-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button type="submit" name="action" value="refresh">Обновить данные</button>
+</form>
+<form method="post" action="/hosting/accounts/{{.Account.ID}}/spaceweb" class="hosting-delete-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="muted">Отключение удаляет сохранённый токен и финансовые данные API, но не услуги, ручные даты и привязки. Токен у провайдера не отзывается.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю отключение API.</label>
+<button class="danger" type="submit" name="action" value="disconnect">Отключить API</button>
+</form>
+{{end}}
+{{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
+</details>
+{{end}}
 <h3>Услуги и связанные сайты</h3>
 <details class="monitor-details hosting-details">
 <summary>+ Добавить услугу</summary>
