@@ -37,11 +37,20 @@ func validSpaceWebBilling(b SpaceWebBilling)bool{
 // Store only ciphertext produced by the hosting vault; the caller must first
 // verify the token against the provider. Both rows are committed atomically.
 func (d *DB) ConnectSpaceWebBilling(id int64,cipher string,b SpaceWebBilling,now time.Time)error{
+ return d.connectSpaceWebBilling(id,nil,cipher,b,now)
+}
+
+func (d *DB) ConnectVerifiedSpaceWeb(a HostingAccount,cipher string,b SpaceWebBilling,now time.Time)error{
+ return d.connectSpaceWebBilling(a.ID,&a.Login,cipher,b,now)
+}
+
+func (d *DB) connectSpaceWebBilling(id int64,expectedLogin *string,cipher string,b SpaceWebBilling,now time.Time)error{
  if cipher==""||!validSpaceWebBilling(b){return errors.New("invalid SpaceWeb billing data")}
  tx,e:=d.Begin();if e!=nil{return e};defer tx.Rollback()
- var provider string
- if e=tx.QueryRow("SELECT provider FROM hosting_accounts WHERE id=?",id).Scan(&provider);e!=nil{return e}
+ var provider,login string
+ if e=tx.QueryRow("SELECT provider,login FROM hosting_accounts WHERE id=?",id).Scan(&provider,&login);e!=nil{return e}
  if provider!="spaceweb"{return errors.New("not a SpaceWeb account")}
+ if expectedLogin!=nil&&login!=*expectedLogin{return sql.ErrNoRows}
  at:=now.UTC().Format(time.RFC3339)
  _,e=tx.Exec(`INSERT INTO hosting_billing(account_id,ciphertext,plan,balance,days,checked_at,attempted_at) VALUES(?,?,'',?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET ciphertext=excluded.ciphertext,plan='',balance=excluded.balance,days=excluded.days,checked_at=excluded.checked_at,attempted_at=excluded.attempted_at,last_error=''`,id,cipher,b.Balance,b.Days,at,at)
  if e!=nil{return e}
