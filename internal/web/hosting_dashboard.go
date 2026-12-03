@@ -8,6 +8,7 @@ import (
  "time"
  "strings"
  "fmt"
+ "strconv"
 
  "example.com/site-observatory/internal/storage"
 )
@@ -179,4 +180,27 @@ func (s *Server) hostingAccountDelete(w http.ResponseWriter,r *http.Request) {
  case err!=nil:http.Error(w,"Не удалось удалить профиль хостинга",500)
  default:http.Redirect(w,r,"/hosting",303)
  }
+}
+
+func (s *Server) hostingServiceSave(w http.ResponseWriter,r *http.Request) {
+ aid,err:=id(r)
+ if err!=nil||aid<=0 {http.NotFound(w,r);return}
+ service:=storage.HostingService{AccountID:aid,Name:strings.TrimSpace(r.PostForm.Get("service")),Kind:r.PostForm.Get("kind"),ManualExpiry:strings.TrimSpace(r.PostForm.Get("expiry"))}
+ if service.Name==""||len(service.Name)>150||!storage.ValidHostingDate(service.ManualExpiry){http.Error(w,"Проверьте название и дату оплаты услуги.",400);return}
+ switch service.Kind{case "shared","vps","dedicated","other":default:http.Error(w,"Неизвестный тип услуги.",400);return}
+ switch r.PathValue("action") {
+ case "create":
+  var exists int
+  if err=s.DB.QueryRow("SELECT COUNT(*) FROM hosting_accounts WHERE id=?",aid).Scan(&exists);err!=nil{http.Error(w,"Ошибка базы данных",500);return}
+  if exists==0{http.NotFound(w,r);return}
+  _,err=s.DB.CreateHostingService(service)
+ case "edit":
+  service.ID,err=strconv.ParseInt(r.PostForm.Get("service_id"),10,64)
+  if err!=nil||service.ID<=0{http.Error(w,"Некорректная услуга",400);return}
+  err=s.DB.UpdateHostingService(service)
+ default:http.NotFound(w,r);return
+ }
+ if errors.Is(err,sql.ErrNoRows){http.NotFound(w,r);return}
+ if err!=nil{http.Error(w,"Не удалось сохранить услугу",500);return}
+ http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
 }
