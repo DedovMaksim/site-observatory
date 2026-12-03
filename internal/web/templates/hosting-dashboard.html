@@ -42,7 +42,7 @@
 <dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd>
 {{if .Billing.Plan}}<dt>Тариф</dt><dd>{{.Billing.Plan}}</dd>{{end}}
 {{if eq .Account.Provider "spaceweb"}}
-<dt>Бонусный баланс</dt><dd>{{if .SpaceWeb.BonusBalance}}{{with .SpaceWeb.BonusBalance}}{{printf "%.2f" .}} ₽{{end}}{{else}}Нет данных{{end}}</dd>
+<dt>Бонусный баланс</dt><dd>{{hostingMoney .SpaceWeb.BonusBalance}}</dd>
 <dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd>
 <dt>Прогноз блокировки</dt><dd>{{.BlockDate}}</dd>
 {{end}}
