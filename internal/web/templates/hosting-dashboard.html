@@ -1,7 +1,26 @@
 {{template "head" .}}
 <section class="card" aria-labelledby="hosting-dashboard-title">
 <div class="cardhead"><h1 id="hosting-dashboard-title">Хостинги</h1></div>
-<p class="muted">Аккаунты хостингов: {{len .HostingAccounts}}</p>
+<div class="stats">
+<div class="card stat"><span>Аккаунты</span><strong>{{len .HostingAccounts}}</strong></div>
+<div class="card stat"><span>Услуги</span><strong>{{.HostingServiceCount}}</strong></div>
+<div class="card stat"><span>Связанные сайты</span><strong>{{.HostingSiteCount}}</strong></div>
+<div class="card stat"><span>Требуют внимания</span><strong {{if .HostingAttentionCount}}class="down"{{end}}>{{.HostingAttentionCount}}</strong></div>
+</div>
+<h2>Сводная таблица</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Провайдер</th><th>Аккаунт</th><th>Услуги</th><th>Сайты</th><th>Баланс</th><th>Оплата до (вручную)</th><th>Блокировка (API)</th><th>Дней (API)</th><th>API</th><th>Внимание</th></tr></thead>
+<tbody>{{range .HostingSummary}}<tr>
+<td>{{hostingProvider .Account.Provider}}</td><td><a href="#hosting-account-{{.Account.ID}}">{{.Account.Name}}</a></td><td>{{.Services}}</td><td>{{.Sites}}</td>
+<td>{{if .Billing.Connected}}{{printf "%.2f" .Billing.Balance}} ₽{{else}}—{{end}}</td>
+<td>{{if .ManualDate}}{{.ManualDate}}<small>{{.ManualDays}} дн.</small>{{else}}—{{end}}</td>
+<td>{{if .BlockDate}}{{.BlockDate}}{{else}}—{{end}}</td>
+<td>{{if .Billing.Connected}}{{.Billing.Days}}{{else}}—{{end}}</td>
+<td>{{.APIState}}{{if .Billing.Connected}}<small>{{.Billing.CheckedAt}}</small>{{end}}</td>
+<td>{{if .Attention}}<span class="down">Проверить</span>{{else}}—{{end}}</td>
+</tr>{{else}}<tr><td colspan="10" class="empty">Нет аккаунтов</td></tr>{{end}}</tbody></table></div>
+<p class="muted">Ручная дата — ближайшая известная дата среди услуг. Баланс и дни API — на момент последней успешной синхронизации.</p>
+<h2>Профили хостингов</h2>
 {{range .HostingAccounts}}
 <details class="monitor-details hosting-details" id="hosting-account-{{.ID}}">
 <summary>{{hostingProvider .Provider}} — {{.Name}}</summary>
