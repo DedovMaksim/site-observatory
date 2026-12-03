@@ -296,3 +296,19 @@ func (s *Server) hostingSpaceWebAPI(w http.ResponseWriter,r *http.Request){
  if err!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=spaceweb#hosting-account-%d",aid),303);return}
  http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
 }
+
+func (s *Server) hostingDashboardMatches(w http.ResponseWriter,r *http.Request){
+ aid,err:=id(r)
+ sid,e:=strconv.ParseInt(r.PostForm.Get("service_id"),10,64)
+ if err!=nil||e!=nil||aid<=0||sid<=0{http.Error(w,"Некорректная услуга",400);return}
+ if s.Hosting==nil{http.Error(w,"Интеграция недоступна",503);return}
+ var account storage.HostingAccount
+ var service string
+ err=s.DB.QueryRow(`SELECT a.id,a.provider,a.name,a.login,s.name FROM hosting_accounts a JOIN hosting_services s ON s.account_id=a.id JOIN hosting_billing b ON b.account_id=a.id WHERE a.id=? AND s.id=? AND s.kind='shared' AND a.provider IN ('beget','spaceweb')`,aid,sid).Scan(&account.ID,&account.Provider,&account.Name,&account.Login,&service)
+ if errors.Is(err,sql.ErrNoRows){http.NotFound(w,r);return}
+ if err!=nil{http.Error(w,"Не удалось загрузить услугу",500);return}
+ v:=view{Title:"Сопоставление сайтов",HostingMatchAccount:account,HostingMatchService:sid,HostingMatchServiceName:service}
+ if account.Provider=="spaceweb"{v.HostingMatches,err=s.Hosting.MatchesSpaceWeb(r.Context(),aid,sid)}else{v.HostingMatches,err=s.Hosting.Matches(r.Context(),aid,sid)}
+ if err!=nil{v.HostingError="Не удалось получить список сайтов через API. Проверьте подключение."}else{v.HostingMatchDone=true}
+ s.render(w,r,"hosting-dashboard-matches.html",v)
+}
