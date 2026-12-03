@@ -2,6 +2,8 @@ package web
 
 import (
 	"html/template"
+ "example.com/site-observatory/internal/storage"
+ "example.com/site-observatory/internal/hostingwatch"
 	"bytes"
 	"example.com/site-observatory/internal/version"
  "net/http"
@@ -58,4 +60,48 @@ func TestFooterUsesCurrentVersion(t *testing.T) {
 	if strings.Contains(out.String(), "Самостоятельное размещение") {
 		t.Fatal("obsolete footer text")
 	}
+}
+
+func TestHostingDashboardTemplatesExecute(t *testing.T) {
+ tpl,err:=template.New("base").Funcs(pageTemplateFuncs()).ParseFS(assets,"templates/*.html")
+ if err!=nil{t.Fatal(err)}
+ zero:=0.0
+ service:=hostingProfileService{HostingService:storage.HostingService{ID:1,AccountID:1,Name:"Shared",Kind:"shared"},KindLabel:"Виртуальный хостинг",Sites:[]hostingProfileSite{{ID:1,Name:"Example",URL:"https://example.com"}},AvailableSites:[]hostingProfileSite{{ID:2,Name:"Other",URL:"https://example.org"}}}
+ a:=storage.HostingAccount{ID:1,Provider:"spaceweb",Name:"SpaceWeb",Login:"test"}
+ b:=storage.HostingBilling{Connected:true,Days:14}
+ for _,tc:=range []struct{page string;v view;want string}{
+  {"hosting-dashboard.html",view{CSRF:"test-csrf",HostingAPIAvailable:true,HostingSummary:[]hostingSummary{{Account:a,Billing:b,SpaceWeb:storage.SpaceWebBilling{BonusBalance:&zero},ProfileServices:[]hostingProfileService{service},Sites:1}}},"Управление SpaceWeb API"},
+  {"hosting-dashboard.html",view{HostingAPIAvailable:true,HostingSummary:[]hostingSummary{{Account:storage.HostingAccount{ID:2,Provider:"beget",Name:"Beget",Login:"test"}}}},"Управление Beget API"},
+  {"hosting-dashboard.html",view{},"Нет аккаунтов"},
+  {"hosting-dashboard-matches.html",view{HostingMatchAccount:a,HostingMatchService:1,HostingMatchDone:true,HostingMatches:[]hostingwatch.Match{{ID:2,Name:"Other",Host:"example.org",OtherHosting:true}}},"Есть другие привязки"},
+  {"hosting-panel",view{Monitor:storage.Monitor{ID:1},HostingBindings:[]storage.HostingBinding{{Account:a,Service:service.HostingService,Billing:b}}},"Открыть профиль хостинга"},
+ }{
+  var out bytes.Buffer
+  if err:=tpl.ExecuteTemplate(&out,tc.page,tc.v);err!=nil{t.Fatalf("%s: %v",tc.page,err)}
+  if !strings.Contains(out.String(),tc.want){t.Fatalf("%s missing %q",tc.page,tc.want)}
+  if strings.Contains(out.String(),"%!f("){t.Fatalf("%s malformed money",tc.page)}
+ }
+}
+
+func TestHostingRoutesAndAuthentication(t *testing.T){
+ s:=&Server{mux:http.NewServeMux()}
+ s.routes()
+ for _,tc:=range []struct{method,path,pattern string}{
+  {"GET","/hosting","GET /hosting"},
+  {"POST","/hosting/accounts","POST /hosting/accounts"},
+  {"POST","/hosting/accounts/1/edit","POST /hosting/accounts/{id}/edit"},
+  {"POST","/hosting/accounts/1/delete","POST /hosting/accounts/{id}/delete"},
+  {"POST","/hosting/accounts/1/services/delete","POST /hosting/accounts/{id}/services/{action}"},
+  {"POST","/hosting/accounts/1/bindings","POST /hosting/accounts/{id}/bindings"},
+  {"POST","/hosting/accounts/1/beget","POST /hosting/accounts/{id}/beget"},
+  {"POST","/hosting/accounts/1/spaceweb","POST /hosting/accounts/{id}/spaceweb"},
+  {"POST","/hosting/accounts/1/matches","POST /hosting/accounts/{id}/matches"},
+ }{
+  req:=httptest.NewRequest(tc.method,tc.path,nil)
+  _,pattern:=s.mux.Handler(req)
+  if pattern!=tc.pattern{t.Fatalf("%s: %q want %q",tc.path,pattern,tc.pattern)}
+  w:=httptest.NewRecorder()
+  s.mux.ServeHTTP(w,req)
+  if w.Code!=303||w.Header().Get("Location")!="/login"{t.Fatalf("unauthenticated %s: %d",tc.path,w.Code)}
+ }
 }
