@@ -179,6 +179,7 @@
 <button class="primary" type="submit">Добавить услугу</button>
 </form>
 </details>
+{{$profile := .}}
 {{range .ProfileServices}}
 <div class="hosting-service">
 <h4>{{.Name}} · {{.KindLabel}}</h4>
@@ -196,6 +197,9 @@
 </form>
 </details>
 {{$service := .}}
+{{if and $.HostingAPIAvailable $profile.Billing.Connected (eq .Kind "shared") (or (eq $profile.Account.Provider "beget") (eq $profile.Account.Provider "spaceweb"))}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/matches"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}"><p class="muted">Поиск существующих мониторов по {{if eq $profile.Account.Provider "spaceweb"}}техническим доменам SpaceWeb{{else}}доменам Beget{{end}}. Привязка только после подтверждения.</p><button type="submit">Найти сайты через API</button></form>
+{{end}}
 {{if .Sites}}<div class="tablewrap"><table><thead><tr><th>Монитор</th><th>URL</th><th>Действие</th></tr></thead><tbody>{{range .Sites}}<tr><td><a href="/monitors/{{.ID}}">{{.Name}}</a></td><td class="break-text">{{.URL}}</td><td><form method="post" action="/hosting/accounts/{{$service.AccountID}}/bindings">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{$service.ID}}"><input type="hidden" name="monitor_id" value="{{.ID}}"><button type="submit" class="danger" name="action" value="unlink">Отвязать</button>
 </form></td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">Нет связанных сайтов.</p>{{end}}
