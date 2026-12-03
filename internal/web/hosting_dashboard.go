@@ -143,3 +143,26 @@ func (s *Server) hostingAccountCreate(w http.ResponseWriter, r *http.Request) {
  }
  http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",id),http.StatusSeeOther)
 }
+
+func (s *Server) hostingAccountEdit(w http.ResponseWriter, r *http.Request) {
+ aid, err := id(r)
+ if err != nil || aid <= 0 { http.NotFound(w,r); return }
+ provider, err := resolveHostingProvider(r.PostForm.Get("provider"),r.PostForm.Get("provider_custom"))
+ name := strings.TrimSpace(r.PostForm.Get("account"))
+ login := strings.TrimSpace(r.PostForm.Get("login"))
+ if err != nil || name == "" || len(name)>150 || len(login)>150 {
+  http.Error(w,"Проверьте провайдера, название и логин аккаунта.",400); return
+ }
+ err = s.DB.UpdateHostingAccount(storage.HostingAccount{ID:aid,Provider:provider,Name:name,Login:login})
+ switch {
+ case errors.Is(err,sql.ErrNoRows): http.NotFound(w,r)
+ case errors.Is(err,storage.ErrHostingIdentityLocked): http.Error(w,"Сначала отключите API, чтобы изменить провайдера или логин. Название можно изменить без отключения.",http.StatusConflict)
+ case err != nil: http.Error(w,"Не удалось обновить аккаунт хостинга",500)
+ default: http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),http.StatusSeeOther)
+ }
+}
+
+func hostingKnownProvider(p string) bool {
+ switch p {case "beget","spaceweb","reg.ru","timeweb","firstvds","machost","hostland": return true}
+ return false
+}
