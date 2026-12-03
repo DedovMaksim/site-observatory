@@ -20,15 +20,52 @@
 <td>{{if .Attention}}<span class="down">Проверить</span>{{else}}—{{end}}</td>
 </tr>{{else}}<tr><td colspan="10" class="empty">Нет аккаунтов</td></tr>{{end}}</tbody></table></div>
 <p class="muted">Ручная дата — ближайшая известная дата среди услуг. Баланс и дни API — на момент последней успешной синхронизации.</p>
-<h2>Профили хостингов</h2>
-{{range .HostingAccounts}}
-<details class="monitor-details hosting-details" id="hosting-account-{{.ID}}">
-<summary>{{hostingProvider .Provider}} — {{.Name}}</summary>
+<div class="cardhead"><h2>Профили хостингов</h2><div><button type="button" data-hosting-expand>Развернуть все</button> <button type="button" data-hosting-collapse>Свернуть все</button></div></div>
+{{range .HostingSummary}}
+<details class="monitor-details hosting-details" data-hosting-profile id="hosting-account-{{.Account.ID}}">
+<summary>{{hostingProvider .Account.Provider}} — {{.Account.Name}} · услуг: {{.Services}} · сайтов: {{.Sites}}{{if .Attention}} · <span class="down">Требует внимания</span>{{end}}</summary>
+<div class="diagnostic-grid">
+<section>
+<h3>Аккаунт</h3>
 <dl class="diagnostic-facts">
-<dt>Провайдер</dt><dd>{{hostingProvider .Provider}}</dd>
-<dt>Аккаунт</dt><dd>{{.Name}}</dd>
-<dt>Логин</dt><dd>{{if .Login}}{{.Login}}{{else}}Не указан{{end}}</dd>
+<dt>Провайдер</dt><dd>{{hostingProvider .Account.Provider}}</dd>
+<dt>Название</dt><dd>{{.Account.Name}}</dd>
+<dt>Логин</dt><dd>{{if .Account.Login}}{{.Account.Login}}{{else}}Не указан{{end}}</dd>
+<dt>ID аккаунта</dt><dd>{{.Account.ID}}</dd>
 </dl>
+</section>
+<section>
+<h3>Финансы и сроки</h3>
+<dl class="diagnostic-facts">
+<dt>Ближайшая ручная дата оплаты</dt><dd>{{if .ManualDate}}{{.ManualDate}} · {{.ManualDays}} дн.{{else}}Не указана{{end}}</dd>
+{{if .Billing.Connected}}
+<dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd>
+{{if .Billing.Plan}}<dt>Тариф</dt><dd>{{.Billing.Plan}}</dd>{{end}}
+{{if eq .Account.Provider "spaceweb"}}
+<dt>Бонусный баланс</dt><dd>{{if .SpaceWeb.BonusBalance}}{{with .SpaceWeb.BonusBalance}}{{printf "%.2f" .}} ₽{{end}}{{else}}Нет данных{{end}}</dd>
+<dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd>
+<dt>Прогноз блокировки</dt><dd>{{.BlockDate}}</dd>
+{{end}}
+<dt>Дней до блокировки на момент проверки</dt><dd>{{.Billing.Days}}</dd>
+{{else}}<dt>Финансовые данные API</dt><dd>Нет данных</dd>{{end}}
+</dl>
+</section>
+<section>
+<h3>Синхронизация API</h3>
+<dl class="diagnostic-facts">
+<dt>Состояние</dt><dd>{{.APIState}}</dd>
+{{if .Billing.Connected}}<dt>Последняя успешная проверка</dt><dd>{{.Billing.CheckedAt}}</dd>{{if .Billing.LastError}}<dt>Ошибка</dt><dd class="down">{{.Billing.LastError}}</dd>{{end}}{{end}}
+</dl>
+</section>
+</div>
+<h3>Услуги и связанные сайты</h3>
+{{range .ProfileServices}}
+<div class="hosting-service">
+<h4>{{.Name}} · {{.KindLabel}}</h4>
+<p class="muted">Ручная дата оплаты: {{if .HasDate}}{{.ManualExpiry}} · {{.DaysLeft}} дн.{{else}}Не указана{{end}}</p>
+{{if .Sites}}<div class="tablewrap"><table><thead><tr><th>Монитор</th><th>URL</th></tr></thead><tbody>{{range .Sites}}<tr><td><a href="/monitors/{{.ID}}">{{.Name}}</a></td><td class="break-text">{{.URL}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">Нет связанных сайтов.</p>{{end}}
+</div>
+{{else}}<p class="muted">Услуги пока не добавлены.</p>{{end}}
 </details>
 {{else}}<p>Аккаунты хостингов пока не добавлены.</p>{{end}}
 </section>
