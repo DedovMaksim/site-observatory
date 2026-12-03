@@ -261,7 +261,7 @@ Limitations: automatic monitoring supports Beget and SpaceWeb shared hosting; ot
 
 ### SpaceWeb (v0.9.5 Beta)
 
-Select SpaceWeb when creating a shared-hosting account and service. Obtain a Bearer token using the provider's documented JSON-RPC authentication API (https://apidoc.sweb.ru/); supply the token in the SpaceWeb API section, not the main account password. The app verifies the token via `pay/index` before storing encrypted credentials. The app itself does not request or store the SpaceWeb account password. Token lifetime and read-only scope have not been established; treat it as a privileged secret, rotate if exposed, and replace it when authorization expires. Use a dedicated test account for development.
+Select SpaceWeb when creating a shared-hosting account and service. Open the SpaceWeb API section and choose either one-time login/password authorization or supply an existing Bearer token. The first option calls `notAuthorized/getToken` using the provider's documented JSON-RPC authentication API (https://apidoc.sweb.ru/); the password is transmitted through the trusted Site Observatory server to SpaceWeb and is not stored. Use HTTPS or the local loopback interface. The app verifies the returned or supplied token via `pay/index` before storing encrypted credentials. Automatic refresh never reuses the password. Token lifetime and read-only scope have not been established; treat it as a privileged secret, rotate if exposed, and replace it when authorization expires. Use a dedicated test account for development.
 
 The adapter retrieves real balance, optional bonus balance, account status, predicted blocking date and days remaining. A zero balance during a trial does not by itself mean the account is blocked. The forecast is separate from the manual paid-until date. Refresh runs per linked account approximately every 24 hours; manual refresh and disconnect are available. Failed refreshes preserve the last successful snapshot, and the morning report marks failed or stale data. Disconnect removes locally stored credentials and billing snapshot; it does not revoke the provider token. The provider API calls are restricted to reading account information and technical site names, not changing services or making payments.
 
@@ -272,7 +272,7 @@ SQLite migration adds `hosting_spaceweb_details` without removing existing table
 ### v0.9.5 release checklist
 
 - Run `go test ./...`, `go vet ./...`, and CI race tests/cross-builds.
-- Test a new manual account, an existing Beget binding, and a SpaceWeb trial account. Verify a valid token, a rejected replacement, refresh, technical-domain suggestions, disconnect, and persistence after restart.
+- Test a new manual account, an existing Beget binding, and a SpaceWeb trial account. Verify one-time login/password authorization, a valid token, a rejected replacement, refresh, technical-domain suggestions, disconnect, and persistence after restart.
 - Verify that a manual date stays unchanged after API connect/refresh/disconnect; check report and alert deduplication using a separate test Telegram destination.
 - Check the animated brand indicator in light/dark mode and reduced-motion mode. It is decorative, not a live health signal.
 - Test migration and restore on a database copy; verify executable SHA-256 and matching backup keys before upgrading a production instance.

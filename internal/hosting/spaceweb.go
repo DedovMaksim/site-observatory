@@ -12,7 +12,7 @@ import (
  "time"
 )
 
-// SpaceWeb uses a supplied bearer token, never the control panel password.
+// SpaceWeb uses bearer tokens for monitoring; passwords are used only for explicit token issuance.
 type SpaceWeb struct{ client *http.Client }
 type SpaceWebInfo struct {
  Balance float64
@@ -27,12 +27,29 @@ func NewSpaceWeb() *SpaceWeb {
 }
 func(s *SpaceWeb) call(ctx context.Context, endpoint,token string,params map[string]any)(json.RawMessage,error){
  if endpoint!="pay/"&&endpoint!="sites"{return nil,errors.New("unsupported SpaceWeb endpoint")}
- if token==""||len(token)>4096||strings.ContainsAny(token," \r\n\t"){return nil,errors.New("invalid SpaceWeb token")}
- payload,e:=json.Marshal(map[string]any{"jsonrpc":"2.0","method":"index","params":params,"id":1})
+ if !validSpaceWebToken(token){return nil,errors.New("invalid SpaceWeb token")}
+ return s.rpc(ctx,endpoint,"index",token,params)
+}
+func validSpaceWebToken(token string)bool{
+ return token!=""&&len(token)<=4096&&!strings.ContainsAny(token," \r\n\t")
+}
+// GetToken performs explicit, one-time authorization. Neither the credentials
+// nor provider error bodies are returned or persisted.
+func(s *SpaceWeb) GetToken(ctx context.Context,login,password string)(string,error){
+ login=strings.TrimSpace(login)
+ if login==""||len(login)>150||password==""||len(password)>1024{return "",errors.New("invalid SpaceWeb credentials")}
+ raw,e:=s.rpc(ctx,"notAuthorized/","getToken","",map[string]any{"login":login,"password":password})
+ if e!=nil{return "",e}
+ var token string
+ if json.Unmarshal(raw,&token)!=nil||!validSpaceWebToken(token){return "",errors.New("invalid SpaceWeb token response")}
+ return token,nil
+}
+func(s *SpaceWeb) rpc(ctx context.Context,endpoint,method,token string,params map[string]any)(json.RawMessage,error){
+ payload,e:=json.Marshal(map[string]any{"jsonrpc":"2.0","method":method,"params":params,"id":1})
  if e!=nil{return nil,errors.New("cannot encode SpaceWeb request")}
  req,e:=http.NewRequestWithContext(ctx,http.MethodPost,"https://api.sweb.ru/"+endpoint,bytes.NewReader(payload))
  if e!=nil{return nil,errors.New("cannot create SpaceWeb request")}
- req.Header.Set("Authorization","Bearer "+token)
+ if token!=""{req.Header.Set("Authorization","Bearer "+token)}
  req.Header.Set("Content-Type","application/json; charset=utf-8")
  req.Header.Set("Accept","application/json")
  resp,e:=s.client.Do(req)

@@ -21,6 +21,17 @@
 {{if and (eq .Account.Provider "spaceweb") (eq .Service.Kind "shared")}}
 {{if $.HostingAPIAvailable}}
 <details class="monitor-details hosting-details"><summary>SpaceWeb API{{if .Billing.Connected}} — подключён{{end}}</summary>
+<form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting" autocomplete="off">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="action" value="spaceweb_login">
+<input type="hidden" name="account_id" value="{{.Account.ID}}">
+<strong>Получить токен по логину и паролю</strong>
+<label>Логин SpaceWeb <input name="spaceweb_login" value="{{.Account.Login}}" maxlength="150" autocomplete="off" {{if .Account.Login}}readonly{{end}} required></label>
+<label>Пароль SpaceWeb <input type="password" name="spaceweb_password" autocomplete="new-password" maxlength="1024" required></label>
+<p class="muted">Пароль передаётся серверу Site Observatory и используется только для однократного запроса авторизации SpaceWeb. В базе сохраняется только зашифрованный токен. Используйте доверенный экземпляр приложения через HTTPS (или локальный интерфейс).</p>
+<button class="primary" type="submit">Получить токен и подключить</button>
+</form>
+<details class="monitor-details hosting-details"><summary>У меня уже есть Bearer-токен</summary>
 <form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="action" value="spaceweb_connect">
@@ -28,7 +39,7 @@
 <label>Bearer-токен <input type="password" name="api_token" autocomplete="new-password" maxlength="4096" required></label>
 <p class="muted">Токен хранится в зашифрованном виде. Его полномочия и срок действия могут быть ограничены провайдером; используйте только доверенный аккаунт. Основной пароль не требуется.</p>
 <button class="primary" type="submit">Проверить и подключить / заменить токен</button>
-</form>
+</form></details>
 {{if .Billing.Connected}}
 <form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="account_id" value="{{.Account.ID}}"><button name="action" value="spaceweb_refresh">Обновить данные</button><button class="danger" name="action" value="spaceweb_disconnect">Отключить API</button></form>
 <form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting/matches"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.Service.ID}}"><button>Найти связанные технические домены</button></form>

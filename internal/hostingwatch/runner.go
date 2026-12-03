@@ -108,3 +108,12 @@ func(r *Runner) MatchesSpaceWeb(ctx context.Context,aid,sid int64)([]Match,error
  if e!=nil{return nil,e}
  return r.matchNames(names,sid)
 }
+
+ // ConnectSpaceWebLogin obtains a token once and delegates to the existing
+ // verified, encrypted token storage path. It never saves the password.
+func(r *Runner) ConnectSpaceWebLogin(ctx context.Context,a storage.HostingAccount,login,password string)error{
+ if a.Provider!="spaceweb"{return errors.New("not a SpaceWeb account")}
+ token,e:=r.spaceweb.GetToken(ctx,login,password)
+ if e!=nil{return e}
+ return r.ConnectSpaceWeb(ctx,a,token)
+}

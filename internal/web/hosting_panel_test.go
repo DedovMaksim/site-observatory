@@ -19,7 +19,7 @@ func TestHostingProviderPanel(t *testing.T){
  bonus *float64
  want,absent []string
  }{
- {"spaceweb",true,true,&zero,[]string{"spaceweb_connect","spaceweb_refresh","spaceweb_disconnect","2026-12-17","Бонусный баланс","2026-12-20","Резервная дата"},[]string{"name=\"api_password\"","Тариф Beget"}},
+ {"spaceweb",true,true,&zero,[]string{"spaceweb_login","name=\"spaceweb_password\"","spaceweb_connect","spaceweb_refresh","spaceweb_disconnect","2026-12-17","Бонусный баланс","2026-12-20","Резервная дата"},[]string{"name=\"api_password\"","Тариф Beget"}},
  {"spaceweb",false,false,nil,[]string{"Ручной","API временно недоступен","2026-12-20"},[]string{"name=\"api_token\""}},
  {"beget",true,false,nil,[]string{"name=\"api_password\"","2026-12-20"},[]string{"name=\"api_token\""}},
  {"custom",true,false,nil,[]string{"доступен ручной мониторинг","2026-12-20"},[]string{"name=\"api_token\"","name=\"api_password\""}},

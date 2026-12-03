@@ -68,7 +68,7 @@ func(s *Server) hostingChange(w http.ResponseWriter,r *http.Request){
   case "api_refresh":err=s.Hosting.Refresh(r.Context(),aid)
   }
   if err!=nil{http.Error(w,"Не удалось выполнить операцию Beget API. Проверьте доступ и реквизиты.",400);return}
- case "spaceweb_connect","spaceweb_refresh","spaceweb_disconnect":
+ case "spaceweb_connect","spaceweb_login","spaceweb_refresh","spaceweb_disconnect":
   if s.Hosting==nil{http.Error(w,"Интеграция недоступна",503);return}
   aid,e:=strconv.ParseInt(r.PostForm.Get("account_id"),10,64)
   if e!=nil||aid<=0{http.Error(w,"Некорректный аккаунт",400);return}
@@ -78,6 +78,13 @@ func(s *Server) hostingChange(w http.ResponseWriter,r *http.Request){
    token:=strings.TrimSpace(r.PostForm.Get("api_token"))
    if token==""||len(token)>4096||strings.ContainsAny(token," \r\n\t"){http.Error(w,"Некорректный токен SpaceWeb",400);return}
    err=s.Hosting.ConnectSpaceWeb(r.Context(),account,token)
+  case "spaceweb_login":
+   login:=strings.TrimSpace(r.PostForm.Get("spaceweb_login"))
+   password:=r.PostForm.Get("spaceweb_password")
+   if login==""||len(login)>150||password==""||len(password)>1024{http.Error(w,"Укажите логин и пароль SpaceWeb",400);return}
+   if account.Login!=""&&login!=account.Login{http.Error(w,"Логин должен совпадать с логином привязанного аккаунта",400);return}
+   err=s.Hosting.ConnectSpaceWebLogin(r.Context(),account,login,password)
+   if err!=nil{http.Error(w,"Не удалось получить или проверить токен SpaceWeb. Проверьте логин, пароль и доступность API. Существующее подключение и ручная дата не изменены.",400);return}
   case "spaceweb_refresh":err=s.Hosting.RefreshSpaceWeb(r.Context(),aid)
   case "spaceweb_disconnect":err=s.Hosting.Disconnect(aid)
   }
