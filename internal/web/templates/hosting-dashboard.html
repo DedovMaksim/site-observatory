@@ -105,6 +105,33 @@
 <button class="primary" type="submit">Сохранить изменения</button>
 </form>
 </details>
+{{if eq .Account.Provider "beget"}}
+<details class="monitor-details hosting-details">
+<summary>Управление Beget API{{if .Billing.Connected}} — подключён{{end}}</summary>
+{{if $.HostingAPIAvailable}}
+{{if .Account.Login}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/beget">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Отдельный API-пароль Beget <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label>
+<p class="muted">Используется логин профиля. Пароль проверяется через API и сохраняется в зашифрованном виде. Подключение не требует привязанных сайтов.</p>
+<button class="primary" type="submit" name="action" value="connect">{{if .Billing.Connected}}Проверить и заменить пароль{{else}}Проверить и подключить{{end}}</button>
+</form>
+{{else}}<p class="muted">Укажите логин Beget в настройках профиля.</p>{{end}}
+{{if .Billing.Connected}}
+<form method="post" action="/hosting/accounts/{{.Account.ID}}/beget" class="hosting-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button type="submit" name="action" value="refresh">Обновить данные</button>
+</form>
+<form method="post" action="/hosting/accounts/{{.Account.ID}}/beget" class="hosting-delete-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="muted">Отключение удаляет сохранённые реквизиты и финансовые данные API, но не услуги, ручные даты и привязки.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю отключение API.</label>
+<button class="danger" type="submit" name="action" value="disconnect">Отключить API</button>
+</form>
+{{end}}
+{{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
+</details>
+{{end}}
 <h3>Услуги и связанные сайты</h3>
 <details class="monitor-details hosting-details">
 <summary>+ Добавить услугу</summary>
