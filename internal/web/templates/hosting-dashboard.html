@@ -73,6 +73,34 @@
 </dl>
 </section>
 </div>
+<details class="monitor-details hosting-details">
+<summary>Редактировать профиль</summary>
+<form method="post" action="/hosting/accounts/{{.Account.ID}}/edit" class="hosting-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{if .Billing.Connected}}
+<label>Провайдер <input value="{{hostingProvider .Account.Provider}}" readonly></label>
+<input type="hidden" name="provider" value="{{.Account.Provider}}">
+<label>Название аккаунта <input name="account" value="{{.Account.Name}}" maxlength="150" required></label>
+<label>Логин <input name="login" value="{{.Account.Login}}" readonly></label>
+<p class="muted">API подключён. Для изменения провайдера или логина сначала отключите API. Изменение названия не влияет на подключение.</p>
+{{else}}
+<label>Провайдер <select name="provider" data-hosting-provider required>
+<option value="beget" {{if eq .Account.Provider "beget"}}selected{{end}}>Beget</option>
+<option value="spaceweb" {{if eq .Account.Provider "spaceweb"}}selected{{end}}>SpaceWeb</option>
+<option value="reg.ru" {{if eq .Account.Provider "reg.ru"}}selected{{end}}>REG.RU</option>
+<option value="timeweb" {{if eq .Account.Provider "timeweb"}}selected{{end}}>Timeweb</option>
+<option value="firstvds" {{if eq .Account.Provider "firstvds"}}selected{{end}}>FirstVDS</option>
+<option value="machost" {{if eq .Account.Provider "machost"}}selected{{end}}>MacHost</option>
+<option value="hostland" {{if eq .Account.Provider "hostland"}}selected{{end}}>Hostland</option>
+<option value="other" {{if not (hostingKnownProvider .Account.Provider)}}selected{{end}}>Другой хостинг</option>
+</select></label>
+<label data-hosting-custom>Название другого провайдера <input name="provider_custom" maxlength="100" value="{{if not (hostingKnownProvider .Account.Provider)}}{{.Account.Provider}}{{end}}"></label>
+<label>Название аккаунта <input name="account" value="{{.Account.Name}}" maxlength="150" required></label>
+<label>Логин (необязательно) <input name="login" value="{{.Account.Login}}" maxlength="150" autocomplete="off"></label>
+{{end}}
+<button class="primary" type="submit">Сохранить изменения</button>
+</form>
+</details>
 <h3>Услуги и связанные сайты</h3>
 {{range .ProfileServices}}
 <div class="hosting-service">
