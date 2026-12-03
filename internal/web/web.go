@@ -87,6 +87,8 @@ type view struct {
  HostingAPIAvailable bool
  HostingMatches []hostingwatch.Match
  HostingMatchService int64
+ HostingMatchAccount storage.HostingAccount
+ HostingMatchServiceName string
  HostingMatchDone bool
 }
 
@@ -145,6 +147,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /hosting/accounts/{id}/bindings", s.require(s.hostingServiceMonitor))
 	s.mux.HandleFunc("POST /hosting/accounts/{id}/beget", s.require(s.hostingBegetAPI))
 	s.mux.HandleFunc("POST /hosting/accounts/{id}/spaceweb", s.require(s.hostingSpaceWebAPI))
+	s.mux.HandleFunc("POST /hosting/accounts/{id}/matches", s.require(s.hostingDashboardMatches))
 	s.mux.HandleFunc("GET /domains", s.require(s.domainList))
 	s.mux.HandleFunc("GET /sitemaps", s.require(s.sitemapList))
 	s.mux.HandleFunc("GET /robots", s.require(s.robotsList))
