@@ -194,3 +194,23 @@ func (d *DB) SetMonitorHostingExpiry(monitorID,serviceID int64,date string) erro
  if n==0{return sql.ErrNoRows}
  return nil
 }
+
+// ErrHostingIdentityLocked prevents changing credentials' identity while API is connected.
+var ErrHostingIdentityLocked = errors.New("hosting API identity is locked")
+
+func (d *DB) UpdateHostingAccount(a HostingAccount) error {
+ a.Provider = strings.ToLower(strings.TrimSpace(a.Provider))
+ a.Name = strings.TrimSpace(a.Name)
+ a.Login = strings.TrimSpace(a.Login)
+ if a.ID <= 0 || a.Provider == "" || a.Name == "" || len(a.Provider)>100 || len(a.Name)>150 || len(a.Login)>150 { return errors.New("invalid hosting account") }
+ // The guard is part of the UPDATE, not a separate check before the write.
+ result, err := d.Exec(`UPDATE hosting_accounts SET provider=?,name=?,login=? WHERE id=? AND ((provider=? AND login=?) OR NOT EXISTS (SELECT 1 FROM hosting_billing WHERE account_id=hosting_accounts.id))`,a.Provider,a.Name,a.Login,a.ID,a.Provider,a.Login)
+ if err != nil { return err }
+ n, err := result.RowsAffected()
+ if err != nil { return err }
+ if n != 0 { return nil }
+ var exists int
+ if err = d.QueryRow("SELECT COUNT(*) FROM hosting_accounts WHERE id=?",a.ID).Scan(&exists); err != nil { return err }
+ if exists == 0 { return sql.ErrNoRows }
+ return ErrHostingIdentityLocked
+}
