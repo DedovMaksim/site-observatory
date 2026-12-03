@@ -78,7 +78,8 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
  loc, err := time.LoadLocation(zone)
  if err != nil { loc = time.UTC }
  now := time.Now().In(loc)
- v := view{Title:"Хостинги", HostingAccounts:accounts, HostingServiceCount:len(services)}
+ v := view{Title:"Хостинги", HostingAccounts:accounts, HostingServiceCount:len(services),HostingAPIAvailable:s.Hosting!=nil}
+ if r.URL.Query().Get("api_error")=="beget"{v.HostingError="Не удалось выполнить операцию Beget API. Проверьте реквизиты и доступность API."}
  if r.URL.Query().Get("delete_blocked")!="" {v.HostingError="Удаление заблокировано: сначала отвяжите все связанные мониторы."}
  if err = s.DB.QueryRow("SELECT COUNT(DISTINCT monitor_id) FROM monitor_hosting").Scan(&v.HostingSiteCount); err != nil { http.Error(w,"Не удалось загрузить связи хостингов",500); return }
  monitors,err:=s.DB.Monitors()
@@ -241,4 +242,27 @@ func (s *Server) hostingServiceDelete(w http.ResponseWriter,r *http.Request,aid 
  case err!=nil:http.Error(w,"Не удалось удалить услугу",500)
  default:http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
  }
+}
+
+func (s *Server) hostingBegetAPI(w http.ResponseWriter,r *http.Request){
+ aid,err:=id(r)
+ if err!=nil||aid<=0{http.NotFound(w,r);return}
+ if s.Hosting==nil{http.Error(w,"Интеграция недоступна",503);return}
+ account,err:=s.DB.HostingAccountByID(aid)
+ if errors.Is(err,sql.ErrNoRows){http.NotFound(w,r);return}
+ if err!=nil{http.Error(w,"Не удалось загрузить аккаунт",500);return}
+ if account.Provider!="beget"{http.NotFound(w,r);return}
+ switch r.PostForm.Get("action"){
+ case "connect":
+  password:=r.PostForm.Get("api_password")
+  if account.Login==""||password==""||len(password)>1024{http.Error(w,"Нужен логин и отдельный API-пароль Beget.",400);return}
+  err=s.Hosting.Connect(r.Context(),account,password)
+ case "refresh":err=s.Hosting.Refresh(r.Context(),aid)
+ case "disconnect":
+  if r.PostForm.Get("confirm")!="yes"{http.Error(w,"Подтвердите отключение API.",400);return}
+  err=s.Hosting.Disconnect(aid)
+ default:http.Error(w,"Неизвестное действие",400);return
+ }
+ if err!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=beget#hosting-account-%d",aid),303);return}
+ http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
 }
