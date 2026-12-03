@@ -79,6 +79,7 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
  if err != nil { loc = time.UTC }
  now := time.Now().In(loc)
  v := view{Title:"Хостинги", HostingAccounts:accounts, HostingServiceCount:len(services),HostingAPIAvailable:s.Hosting!=nil}
+ if r.URL.Query().Get("api_error")=="spaceweb"{v.HostingError="Не удалось выполнить операцию SpaceWeb API. Проверьте реквизиты и доступность API. Ручные сроки не изменены."}
  if r.URL.Query().Get("api_error")=="beget"{v.HostingError="Не удалось выполнить операцию Beget API. Проверьте реквизиты и доступность API."}
  if r.URL.Query().Get("delete_blocked")!="" {v.HostingError="Удаление заблокировано: сначала отвяжите все связанные мониторы."}
  if err = s.DB.QueryRow("SELECT COUNT(DISTINCT monitor_id) FROM monitor_hosting").Scan(&v.HostingSiteCount); err != nil { http.Error(w,"Не удалось загрузить связи хостингов",500); return }
@@ -264,5 +265,34 @@ func (s *Server) hostingBegetAPI(w http.ResponseWriter,r *http.Request){
  default:http.Error(w,"Неизвестное действие",400);return
  }
  if err!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=beget#hosting-account-%d",aid),303);return}
+ http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
+}
+
+func (s *Server) hostingSpaceWebAPI(w http.ResponseWriter,r *http.Request){
+ aid,err:=id(r)
+ if err!=nil||aid<=0{http.NotFound(w,r);return}
+ if s.Hosting==nil{http.Error(w,"Интеграция недоступна",503);return}
+ account,err:=s.DB.HostingAccountByID(aid)
+ if errors.Is(err,sql.ErrNoRows){http.NotFound(w,r);return}
+ if err!=nil{http.Error(w,"Не удалось загрузить аккаунт",500);return}
+ if account.Provider!="spaceweb"{http.NotFound(w,r);return}
+ switch r.PostForm.Get("action"){
+ case "connect":
+  token:=strings.TrimSpace(r.PostForm.Get("api_token"))
+  if token==""||len(token)>4096||strings.ContainsAny(token," \r\n\t"){http.Error(w,"Некорректный токен SpaceWeb",400);return}
+  err=s.Hosting.ConnectSpaceWeb(r.Context(),account,token)
+ case "login":
+  login:=strings.TrimSpace(r.PostForm.Get("spaceweb_login"))
+  password:=r.PostForm.Get("spaceweb_password")
+  if login==""||len(login)>150||password==""||len(password)>1024{http.Error(w,"Укажите логин и пароль SpaceWeb",400);return}
+  if account.Login!=""&&login!=account.Login{http.Error(w,"Логин должен совпадать с логином профиля",400);return}
+  err=s.Hosting.ConnectSpaceWebLogin(r.Context(),account,login,password)
+ case "refresh":err=s.Hosting.RefreshSpaceWeb(r.Context(),aid)
+ case "disconnect":
+  if r.PostForm.Get("confirm")!="yes"{http.Error(w,"Подтвердите отключение API.",400);return}
+  err=s.Hosting.Disconnect(aid)
+ default:http.Error(w,"Неизвестное действие",400);return
+ }
+ if err!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=spaceweb#hosting-account-%d",aid),303);return}
  http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
 }
