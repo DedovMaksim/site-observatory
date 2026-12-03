@@ -255,3 +255,24 @@ func (d *DB) UpdateHostingService(s HostingService) error {
  n,err:=result.RowsAffected();if err!=nil{return err};if n==0{return sql.ErrNoRows}
  return nil
 }
+
+// ChangeHostingServiceMonitor restricts the mutation to a service of the
+// specified account. No monitor or monitoring history is deleted.
+func (d *DB) ChangeHostingServiceMonitor(aid,sid,mid int64,link bool) error {
+ tx,err:=d.Begin();if err!=nil{return err}
+ defer tx.Rollback()
+ // Acquire the write lock and verify ownership before changing the binding.
+ result,err:=tx.Exec("UPDATE hosting_services SET name=name WHERE id=? AND account_id=?",sid,aid)
+ if err!=nil{return err}
+ n,err:=result.RowsAffected();if err!=nil{return err};if n==0{return sql.ErrNoRows}
+ var exists int
+ if err=tx.QueryRow("SELECT COUNT(*) FROM monitors WHERE id=?",mid).Scan(&exists);err!=nil{return err}
+ if exists==0{return sql.ErrNoRows}
+ if link {
+  _,err=tx.Exec("INSERT INTO monitor_hosting(monitor_id,service_id) VALUES(?,?) ON CONFLICT(monitor_id,service_id) DO NOTHING",mid,sid)
+ }else{
+  _,err=tx.Exec("DELETE FROM monitor_hosting WHERE monitor_id=? AND service_id=?",mid,sid)
+ }
+ if err!=nil{return err}
+ return tx.Commit()
+}
