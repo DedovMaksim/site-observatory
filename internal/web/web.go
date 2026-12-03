@@ -101,7 +101,7 @@ func New(db *storage.DB, a *auth.Manager, c monitor.Checker, n *notify.Telegram)
 	s.routes()
 	return s, nil
 }
-func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"hostingProvider": hostingProviderName, "hostingKnownProvider": hostingKnownProvider, "hostingMoney": hostingMoney, "uptimeValue": func(v *float64) float64 { if v==nil{return 0};return *v }, "indexOrNil": func(checks []storage.Check) *storage.Check { if len(checks)==0 { return nil }; return &checks[0] }, "timingMS": func(v *int64) string { if v==nil { return "—" }; return fmt.Sprintf("%d мс", *v) }, "appVersion": func() string { return version.Current }, "percent": func(x, y int) string {
+func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"hostingProvider": hostingProviderName, "hostingKnownProvider": hostingKnownProvider, "hostingKind": hostingKindName, "hostingMoney": hostingMoney, "uptimeValue": func(v *float64) float64 { if v==nil{return 0};return *v }, "indexOrNil": func(checks []storage.Check) *storage.Check { if len(checks)==0 { return nil }; return &checks[0] }, "timingMS": func(v *int64) string { if v==nil { return "—" }; return fmt.Sprintf("%d мс", *v) }, "appVersion": func() string { return version.Current }, "percent": func(x, y int) string {
 		if y == 0 {
 			return "0"
 		}
@@ -134,7 +134,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /monitors/{id}", s.require(s.detail))
  s.mux.HandleFunc("POST /monitors/{id}/hosting", s.require(s.hostingChange))
  s.mux.HandleFunc("POST /monitors/{id}/hosting/detect", s.require(s.hostingDetect))
- s.mux.HandleFunc("POST /monitors/{id}/hosting/matches", s.require(s.hostingMatches))
 	s.mux.HandleFunc("GET /monitors/{id}/edit", s.require(s.editForm))
 	s.mux.HandleFunc("POST /monitors/{id}/edit", s.require(s.update))
 	s.mux.HandleFunc("POST /monitors/{id}/delete", s.require(s.delete))
