@@ -19,16 +19,16 @@ func TestHostingProviderPanel(t *testing.T){
  bonus *float64
  want,absent []string
  }{
- {"spaceweb",true,true,&zero,[]string{"spaceweb_login","name=\"spaceweb_password\"","spaceweb_connect","spaceweb_refresh","spaceweb_disconnect","2026-12-17","Бонусный баланс","2026-12-20","Резервная дата"},[]string{"name=\"api_password\"","Тариф Beget"}},
- {"spaceweb",false,false,nil,[]string{"Ручной","API временно недоступен","2026-12-20"},[]string{"name=\"api_token\""}},
- {"beget",true,false,nil,[]string{"name=\"api_password\"","2026-12-20"},[]string{"name=\"api_token\""}},
- {"custom",true,false,nil,[]string{"доступен ручной мониторинг","2026-12-20"},[]string{"name=\"api_token\"","name=\"api_password\""}},
+ {"spaceweb",true,true,&zero,[]string{"17.12.2026","Бонусный баланс","20.12.2026","Автоматический через API","/hosting#hosting-account-1"},[]string{"Тариф Beget"}},
+ {"spaceweb",false,false,nil,[]string{"Ручной","20.12.2026","/hosting#hosting-account-1"},nil},
+ {"beget",true,false,nil,[]string{"Ручной","20.12.2026","/hosting#hosting-account-1"},nil},
+ {"custom",true,false,nil,[]string{"Ручной","20.12.2026","/hosting#hosting-account-1"},nil},
  }{
  b:=storage.HostingBilling{Connected:tc.connected,Days:14}
  v:=view{CSRF:"test-csrf",HostingAPIAvailable:tc.available,HostingBindings:[]storage.HostingBinding{{Account:storage.HostingAccount{ID:1,Provider:tc.provider,Name:"test",Login:"demo"},Service:storage.HostingService{ID:1,Kind:"shared",Name:"shared",ManualExpiry:"2026-12-20",HasDate:true,DaysLeft:17},Billing:b,SpaceWeb:storage.SpaceWebBilling{HostingBilling:b,BonusBalance:tc.bonus,Status:"test",BlockDate:"2026-12-17"}}}}
  var out bytes.Buffer
  if e=templates.ExecuteTemplate(&out,"hosting-panel",v);e!=nil{t.Fatal(e)}
  for _,s:=range tc.want{if !strings.Contains(out.String(),s){t.Errorf("%s missing %q",tc.provider,s)}}
- for _,s:=range tc.absent{if strings.Contains(out.String(),s){t.Errorf("%s unexpected %q",tc.provider,s)}}
+ for _,s:=range append(tc.absent, "name=\"api_password\"", "name=\"api_token\"", "name=\"spaceweb_password\"", "spaceweb_disconnect", "api_disconnect", "name=\"expiry\"", "Создать и привязать"){if strings.Contains(out.String(),s){t.Errorf("%s unexpected %q",tc.provider,s)}}
  }
 }

@@ -28,10 +28,11 @@ func New(db *storage.DB,dir string)(*Runner,error){
  return &Runner{db:db,vault:v,api:hosting.NewBeget(),spaceweb:hosting.NewSpaceWeb()},nil
 }
 func(r *Runner) Connect(ctx context.Context,a storage.HostingAccount,password string)error{
+ if a.Provider!="beget"||a.Login==""{return errors.New("invalid Beget account")}
  r.mu.Lock();defer r.mu.Unlock()
  info,e:=r.api.Account(ctx,a.Login,password);if e!=nil{return e}
  cipher,e:=r.vault.Seal(a.ID,password);if e!=nil{return e}
- return r.db.ConnectHostingBilling(a.ID,cipher,info.Plan,info.Balance,info.DaysToBlock,time.Now())
+ return r.db.ConnectVerifiedBeget(a,cipher,info.Plan,info.Balance,info.DaysToBlock,time.Now())
 }
 func(r *Runner) Disconnect(id int64)error{
  r.mu.Lock();defer r.mu.Unlock()
@@ -86,7 +87,7 @@ func(r *Runner) ConnectSpaceWeb(ctx context.Context,a storage.HostingAccount,tok
  r.mu.Lock();defer r.mu.Unlock()
  info,e:=r.spaceweb.Account(ctx,token);if e!=nil{return e}
  cipher,e:=r.vault.Seal(a.ID,token);if e!=nil{return e}
- return r.db.ConnectSpaceWebBilling(a.ID,cipher,spaceWebSnapshot(info),time.Now())
+ return r.db.ConnectVerifiedSpaceWeb(a,cipher,spaceWebSnapshot(info),time.Now())
 }
 func(r *Runner) RefreshSpaceWeb(ctx context.Context,id int64)error{
  r.mu.Lock();defer r.mu.Unlock()
@@ -113,6 +114,7 @@ func(r *Runner) MatchesSpaceWeb(ctx context.Context,aid,sid int64)([]Match,error
  // verified, encrypted token storage path. It never saves the password.
 func(r *Runner) ConnectSpaceWebLogin(ctx context.Context,a storage.HostingAccount,login,password string)error{
  if a.Provider!="spaceweb"{return errors.New("not a SpaceWeb account")}
+ if a.Login!=""&&a.Login!=login{return errors.New("SpaceWeb login mismatch")}
  token,e:=r.spaceweb.GetToken(ctx,login,password)
  if e!=nil{return e}
  return r.ConnectSpaceWeb(ctx,a,token)

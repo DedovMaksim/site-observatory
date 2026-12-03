@@ -1,0 +1,270 @@
+{{template "head" .}}
+<div class="hosting-dashboard">
+<div class="heading"><div><h1 id="hosting-dashboard-title">Хостинги</h1><p class="muted">Управление аккаунтами, услугами, сроками оплаты и подключениями API.</p></div><div><a class="button primary" href="#hosting-create-account" data-hosting-create-link>+ Добавить аккаунт</a> <a href="/">← Обзор</a></div></div>
+{{if .HostingError}}<p class="alert">{{.HostingError}}</p>{{end}}
+<section class="card" aria-label="Создание аккаунта">
+<details class="monitor-details hosting-details" id="hosting-create-account">
+<summary>Создать профиль хостинга</summary>
+<form method="post" action="/hosting/accounts" class="hosting-form">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Провайдер <select name="provider" data-hosting-provider required>
+<option value="">Выберите провайдера</option>
+<option value="beget">Beget</option><option value="spaceweb">SpaceWeb</option><option value="reg.ru">REG.RU</option><option value="timeweb">Timeweb</option><option value="firstvds">FirstVDS</option><option value="machost">MacHost</option><option value="hostland">Hostland</option><option value="other">Другой хостинг</option>
+</select></label>
+<label data-hosting-custom>Название другого провайдера <input name="provider_custom" maxlength="100"></label>
+<label>Название аккаунта <input name="account" maxlength="150" required></label>
+<label>Логин (необязательно) <input name="login" maxlength="150" autocomplete="off"></label>
+<p class="muted">Аккаунт создаётся без привязки к мониторам. Услуги и API настраиваются отдельно.</p>
+<button class="primary" type="submit">Создать аккаунт</button>
+</form>
+</details>
+</section>
+<div class="stats">
+<div class="card stat"><span>Аккаунты</span><strong>{{len .HostingAccounts}}</strong></div>
+<div class="card stat"><span>Услуги</span><strong>{{.HostingServiceCount}}</strong></div>
+<div class="card stat"><span>Связанные сайты</span><strong>{{.HostingSiteCount}}</strong></div>
+<div class="card stat"><span>Требуют внимания</span><strong {{if .HostingAttentionCount}}class="down"{{end}}>{{.HostingAttentionCount}}</strong></div>
+</div>
+<section class="card"><div class="cardhead"><h2>Сводная таблица</h2><span class="muted">Показано: {{len .HostingSummary}} из {{len .HostingAccounts}}</span></div>
+<form method="get" action="/hosting" class="page-audit-filters">
+<label>Поиск <input type="search" name="q" value="{{.HostingFilter.Search}}" placeholder="Аккаунт, логин, услуга или сайт"></label>
+<label>Провайдер <select name="provider"><option value="">Все провайдеры</option>{{range .HostingFilter.Providers}}<option value="{{.}}" {{if eq . $.HostingFilter.Provider}}selected{{end}}>{{hostingProvider .}}</option>{{end}}</select></label>
+<label>Состояние <select name="status"><option value="">Все аккаунты</option><option value="attention" {{if eq .HostingFilter.Status "attention"}}selected{{end}}>Требуют внимания</option><option value="critical" {{if eq .HostingFilter.Status "critical"}}selected{{end}}>Критические сроки</option><option value="api" {{if eq .HostingFilter.Status "api"}}selected{{end}}>API подключён</option><option value="manual" {{if eq .HostingFilter.Status "manual"}}selected{{end}}>Ручной режим</option><option value="unknown" {{if eq .HostingFilter.Status "unknown"}}selected{{end}}>Нет актуальных сроков</option><option value="error" {{if eq .HostingFilter.Status "error"}}selected{{end}}>Проблемы API</option></select></label>
+<label>Сортировка <select name="sort">
+<option value="provider" {{if eq .HostingFilter.Sort "provider"}}selected{{end}}>По провайдеру</option>
+<option value="name" {{if eq .HostingFilter.Sort "name"}}selected{{end}}>По названию аккаунта</option>
+<option value="deadline" {{if eq .HostingFilter.Sort "deadline"}}selected{{end}}>По ближайшему сроку</option>
+<option value="balance" {{if eq .HostingFilter.Sort "balance"}}selected{{end}}>По балансу (сначала меньший)</option>
+<option value="sites" {{if eq .HostingFilter.Sort "sites"}}selected{{end}}>По количеству сайтов (больше)</option>
+<option value="services" {{if eq .HostingFilter.Sort "services"}}selected{{end}}>По количеству услуг (больше)</option>
+</select></label>
+<button class="primary" type="submit">Применить</button><a href="/hosting">Сбросить</a>
+</form>
+<div class="tablewrap hosting-summary-scroll" tabindex="0" role="region" aria-label="Сводная таблица хостингов"><table class="hosting-summary-table">
+<thead><tr><th>Провайдер</th><th>Аккаунт</th><th>Услуги</th><th>Сайты</th><th>Баланс</th><th>Оплата до (вручную)</th><th>Блокировка (API)</th><th>Дней (API)</th><th>API</th><th>Внимание</th></tr></thead>
+<tbody>{{range .HostingSummary}}<tr>
+<td>{{hostingProvider .Account.Provider}}</td><td><a href="#hosting-account-{{.Account.ID}}">{{.Account.Name}}</a></td><td>{{.Services}}</td><td>{{.Sites}}</td>
+<td>{{if .Billing.Connected}}{{printf "%.2f" .Billing.Balance}} ₽{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if .ManualDate}}{{hostingDate .ManualDate}}<small><span class="domain-status {{hostingDaysClass .ManualDays}}">{{hostingDaysLabel .ManualDays}}</span></small>{{else}}<span class="muted">—</span>{{end}}</td>
+<td>{{if .BlockDate}}{{hostingDate .BlockDate}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if .Billing.Connected}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн.</span><small>Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td><span class="domain-status {{hostingAPIClass .APIState}}">{{.APIState}}</span>{{if .Billing.Connected}}<small>{{hostingTimestamp .Billing.CheckedAt}}</small>{{end}}</td>
+<td><span class="domain-status {{.AttentionClass}}">{{.AttentionLabel}}</span></td>
+</tr>{{else}}<tr><td colspan="10" class="empty">{{if .HostingAccounts}}Нет подходящих аккаунтов{{else}}Нет аккаунтов{{end}}</td></tr>{{end}}</tbody></table></div>
+<p class="muted hosting-scroll-hint">На узком экране таблицу можно прокручивать по горизонтали.</p>
+<p class="muted">Ручная дата — ближайшая известная дата среди услуг. Баланс и дни API — на момент последней успешной синхронизации. Неактуальные данные не участвуют в оценке срока.</p>
+</section>
+<section class="card"><div class="cardhead"><h2>Профили хостингов</h2><div><button type="button" data-hosting-expand>Развернуть все</button> <button type="button" data-hosting-collapse>Свернуть все</button></div></div>
+{{range .HostingSummary}}
+<details class="monitor-details hosting-details" data-hosting-profile id="hosting-account-{{.Account.ID}}">
+<summary>{{hostingProvider .Account.Provider}} — {{.Account.Name}} · услуг: {{.Services}} · сайтов: {{.Sites}} · <span class="domain-status {{.AttentionClass}}">{{.AttentionLabel}}</span></summary>
+<div class="diagnostic-grid">
+<section>
+<h3>Аккаунт</h3>
+<dl class="diagnostic-facts">
+<dt>Провайдер</dt><dd>{{hostingProvider .Account.Provider}}</dd>
+<dt>Название</dt><dd>{{.Account.Name}}</dd>
+<dt>Логин</dt><dd>{{if .Account.Login}}{{.Account.Login}}{{else}}Не указан{{end}}</dd>
+<dt>ID аккаунта</dt><dd>{{.Account.ID}}</dd>
+</dl>
+</section>
+<section>
+<h3>Финансы и сроки</h3>
+{{if and .Billing.Connected (ne .APIState "Подключён")}}<p class="muted">Финансовые данные API неактуальны.</p>{{end}}
+<dl class="diagnostic-facts">
+<dt>Ближайшая ручная дата оплаты</dt><dd>{{if .ManualDate}}{{hostingDate .ManualDate}} · <span class="domain-status {{hostingDaysClass .ManualDays}}">{{hostingDaysLabel .ManualDays}}</span>{{else}}Не указана{{end}}</dd>
+{{if .Billing.Connected}}
+<dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd>
+{{if .Billing.Plan}}<dt>Тариф</dt><dd>{{.Billing.Plan}}</dd>{{end}}
+{{if eq .Account.Provider "spaceweb"}}
+<dt>Бонусный баланс</dt><dd>{{hostingMoney .SpaceWeb.BonusBalance}}</dd>
+<dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd>
+<dt>Прогноз блокировки</dt><dd>{{hostingDate .BlockDate}}</dd>
+{{end}}
+<dt>Дней до блокировки на момент проверки</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
+{{else}}<dt>Финансовые данные API</dt><dd>Нет данных</dd>{{end}}
+</dl>
+</section>
+<section>
+<h3>Синхронизация API</h3>
+<dl class="diagnostic-facts">
+<dt>Состояние</dt><dd><span class="domain-status {{hostingAPIClass .APIState}}">{{.APIState}}</span></dd>
+{{if .Billing.Connected}}<dt>Последняя успешная проверка</dt><dd>{{hostingTimestamp .Billing.CheckedAt}}</dd>{{if .Billing.LastError}}<dt>Ошибка</dt><dd class="down">{{.Billing.LastError}}</dd>{{end}}{{end}}
+</dl>
+</section>
+</div>
+<details class="monitor-details hosting-details">
+<summary>Редактировать профиль</summary>
+<form method="post" action="/hosting/accounts/{{.Account.ID}}/edit" class="hosting-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{if .Billing.Connected}}
+<label>Провайдер <input value="{{hostingProvider .Account.Provider}}" readonly></label>
+<input type="hidden" name="provider" value="{{.Account.Provider}}">
+<label>Название аккаунта <input name="account" value="{{.Account.Name}}" maxlength="150" required></label>
+<label>Логин <input name="login" value="{{.Account.Login}}" readonly></label>
+<p class="muted">API подключён. Для изменения провайдера или логина сначала отключите API. Изменение названия не влияет на подключение.</p>
+{{else}}
+<label>Провайдер <select name="provider" data-hosting-provider required>
+<option value="beget" {{if eq .Account.Provider "beget"}}selected{{end}}>Beget</option>
+<option value="spaceweb" {{if eq .Account.Provider "spaceweb"}}selected{{end}}>SpaceWeb</option>
+<option value="reg.ru" {{if eq .Account.Provider "reg.ru"}}selected{{end}}>REG.RU</option>
+<option value="timeweb" {{if eq .Account.Provider "timeweb"}}selected{{end}}>Timeweb</option>
+<option value="firstvds" {{if eq .Account.Provider "firstvds"}}selected{{end}}>FirstVDS</option>
+<option value="machost" {{if eq .Account.Provider "machost"}}selected{{end}}>MacHost</option>
+<option value="hostland" {{if eq .Account.Provider "hostland"}}selected{{end}}>Hostland</option>
+<option value="other" {{if not (hostingKnownProvider .Account.Provider)}}selected{{end}}>Другой хостинг</option>
+</select></label>
+<label data-hosting-custom>Название другого провайдера <input name="provider_custom" maxlength="100" value="{{if not (hostingKnownProvider .Account.Provider)}}{{.Account.Provider}}{{end}}"></label>
+<label>Название аккаунта <input name="account" value="{{.Account.Name}}" maxlength="150" required></label>
+<label>Логин (необязательно) <input name="login" value="{{.Account.Login}}" maxlength="150" autocomplete="off"></label>
+{{end}}
+<button class="primary" type="submit">Сохранить изменения</button>
+</form>
+</details>
+{{if eq .Account.Provider "beget"}}
+<details class="monitor-details hosting-details">
+<summary>Управление Beget API{{if .Billing.Connected}} — подключён{{end}}</summary>
+{{if $.HostingAPIAvailable}}
+{{if .Account.Login}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/beget">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Отдельный API-пароль Beget <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label>
+<p class="muted">Используется логин профиля. Пароль проверяется через API и сохраняется в зашифрованном виде. Подключение не требует привязанных сайтов.</p>
+<button class="primary" type="submit" name="action" value="connect">{{if .Billing.Connected}}Проверить и заменить пароль{{else}}Проверить и подключить{{end}}</button>
+</form>
+{{else}}<p class="muted">Укажите логин Beget в настройках профиля.</p>{{end}}
+{{if .Billing.Connected}}
+<form method="post" action="/hosting/accounts/{{.Account.ID}}/beget" class="hosting-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button type="submit" name="action" value="refresh">Обновить данные</button>
+</form>
+<form method="post" action="/hosting/accounts/{{.Account.ID}}/beget" class="hosting-delete-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="muted">Отключение удаляет сохранённые реквизиты и финансовые данные API, но не услуги, ручные даты и привязки.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю отключение API.</label>
+<button class="danger" type="submit" name="action" value="disconnect">Отключить API</button>
+</form>
+{{end}}
+{{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
+</details>
+{{end}}
+{{if eq .Account.Provider "spaceweb"}}
+<details class="monitor-details hosting-details">
+<summary>Управление SpaceWeb API{{if .Billing.Connected}} — подключён{{end}}</summary>
+{{if $.HostingAPIAvailable}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/spaceweb">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="action" value="login">
+<label>Логин SpaceWeb <input name="spaceweb_login" value="{{.Account.Login}}" maxlength="150" autocomplete="off" {{if .Account.Login}}readonly{{end}} required></label>
+<label>Пароль SpaceWeb <input type="password" name="spaceweb_password" autocomplete="new-password" maxlength="1024" required></label>
+<p class="muted">Получение токена по логину и паролю. Пароль используется только для однократной авторизации SpaceWeb; сохраняется только зашифрованный токен. Используйте доверенный экземпляр Site Observatory через HTTPS или локальный интерфейс.</p>
+<button class="primary" type="submit">{{if .Billing.Connected}}Получить и заменить токен{{else}}Получить токен и подключить{{end}}</button>
+</form>
+<details class="monitor-details hosting-details"><summary>У меня уже есть Bearer-токен</summary>
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/spaceweb">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="action" value="connect">
+<label>Bearer-токен <input type="password" name="api_token" autocomplete="new-password" maxlength="4096" required></label>
+<p class="muted">Введите сам токен без префикса Bearer. Токен проверяется и хранится в зашифрованном виде. Подключение не требует связанных сайтов. Основной пароль не требуется.</p>
+<button class="primary" type="submit">{{if .Billing.Connected}}Проверить и заменить токен{{else}}Проверить и подключить{{end}}</button>
+</form>
+</details>
+{{if .Billing.Connected}}
+<form method="post" action="/hosting/accounts/{{.Account.ID}}/spaceweb" class="hosting-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button type="submit" name="action" value="refresh">Обновить данные</button>
+</form>
+<form method="post" action="/hosting/accounts/{{.Account.ID}}/spaceweb" class="hosting-delete-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="muted">Отключение удаляет сохранённый токен и финансовые данные API, но не услуги, ручные даты и привязки. Токен у провайдера не отзывается.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю отключение API.</label>
+<button class="danger" type="submit" name="action" value="disconnect">Отключить API</button>
+</form>
+{{end}}
+{{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
+</details>
+{{end}}
+<h3>Услуги и связанные сайты</h3>
+<details class="monitor-details hosting-details">
+<summary>+ Добавить услугу</summary>
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/services/create">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Название услуги <input name="service" maxlength="150" required></label>
+<label>Тип услуги <select name="kind"><option value="shared">Виртуальный хостинг</option><option value="vps">VPS / VDS</option><option value="dedicated">Выделенный сервер</option><option value="other">Другая услуга</option></select></label>
+<label>Ручная дата оплаты <input type="date" name="expiry"></label>
+<button class="primary" type="submit">Добавить услугу</button>
+</form>
+</details>
+{{$profile := .}}
+{{range .ProfileServices}}
+<div class="hosting-service">
+<h4>{{.Name}} · {{.KindLabel}}</h4>
+<p class="muted">Ручная дата оплаты: {{if .HasDate}}{{hostingDate .ManualExpiry}} · <span class="domain-status {{hostingDaysClass .DaysLeft}}">{{hostingDaysLabel .DaysLeft}}</span>{{else}}Не указана{{end}}</p>
+<details class="monitor-details hosting-details">
+<summary>Редактировать услугу</summary>
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/services/edit">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="service_id" value="{{.ID}}">
+<label>Название услуги <input name="service" value="{{.Name}}" maxlength="150" required></label>
+<label>Тип услуги <select name="kind"><option value="shared" {{if eq .Kind "shared"}}selected{{end}}>Виртуальный хостинг</option><option value="vps" {{if eq .Kind "vps"}}selected{{end}}>VPS / VDS</option><option value="dedicated" {{if eq .Kind "dedicated"}}selected{{end}}>Выделенный сервер</option><option value="other" {{if eq .Kind "other"}}selected{{end}}>Другая услуга</option></select></label>
+<label>Ручная дата оплаты <input type="date" name="expiry" value="{{.ManualExpiry}}"></label>
+<p class="muted">Очистите дату и сохраните, чтобы убрать ручной срок оплаты.</p>
+<button class="primary" type="submit">Сохранить услугу</button>
+</form>
+</details>
+{{$service := .}}
+{{if and $.HostingAPIAvailable $profile.Billing.Connected (eq .Kind "shared") (or (eq $profile.Account.Provider "beget") (eq $profile.Account.Provider "spaceweb"))}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/matches"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}"><p class="muted">Поиск существующих мониторов по {{if eq $profile.Account.Provider "spaceweb"}}техническим доменам SpaceWeb{{else}}доменам Beget{{end}}. Привязка только после подтверждения.</p><button type="submit">Найти сайты через API</button></form>
+{{end}}
+{{if .Sites}}<div class="tablewrap"><table><thead><tr><th>Монитор</th><th>URL</th><th>Действие</th></tr></thead><tbody>{{range .Sites}}<tr><td><a href="/monitors/{{.ID}}">{{.Name}}</a></td><td class="break-text">{{.URL}}</td><td><form method="post" action="/hosting/accounts/{{$service.AccountID}}/bindings">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{$service.ID}}"><input type="hidden" name="monitor_id" value="{{.ID}}"><button type="submit" class="danger" name="action" value="unlink">Отвязать</button>
+</form></td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">Нет связанных сайтов.</p>{{end}}
+<details class="monitor-details hosting-details">
+<summary>+ Привязать сайт</summary>
+{{if .AvailableSites}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/bindings">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}">
+<label>Монитор <select name="monitor_id" required><option value="">Выберите монитор</option>{{range .AvailableSites}}<option value="{{.ID}}">{{.Name}} — {{.URL}}</option>{{end}}</select></label>
+<p class="muted">Сайт может быть связан с несколькими услугами. Отвязка не удаляет монитор и историю проверок.</p>
+<button type="submit" class="primary" name="action" value="link">Привязать сайт</button>
+</form>
+{{else}}<p class="muted">Нет доступных мониторов: все существующие сайты уже привязаны к этой услуге либо список мониторов пуст.</p>{{end}}
+</details>
+<details class="monitor-details hosting-details">
+<summary>Удаление услуги</summary>
+{{if .Sites}}
+<p class="alert">Удаление невозможно: услуга связана с мониторами. Сначала отвяжите следующие сайты:</p>
+{{range .Sites}}<p><a href="/monitors/{{.ID}}">{{.Name}}</a> — {{.URL}}</p>{{end}}
+<button type="button" class="danger" disabled>Удалить услугу</button>
+{{else}}
+<form method="post" action="/hosting/accounts/{{.AccountID}}/services/delete" class="hosting-delete-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="service_id" value="{{.ID}}">
+<p class="muted">Будут удалены услуга, её ручная дата оплаты и состояние ручных уведомлений. Аккаунт, другие услуги и данные API сохранятся.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю удаление услуги «{{.Name}}».</label>
+<button type="submit" class="danger">Удалить услугу</button>
+</form>
+{{end}}
+</details>
+</div>
+{{else}}<p class="muted">Услуги пока не добавлены.</p>{{end}}
+<details class="monitor-details hosting-details">
+<summary>Удаление профиля</summary>
+{{if .Sites}}
+<p class="alert">Удаление невозможно: профиль связан с мониторами. Сначала отвяжите все сайты от услуг этого аккаунта.</p>
+{{range .ProfileServices}}{{range .Sites}}<p><a href="/monitors/{{.ID}}">{{.Name}}</a> — {{.URL}}</p>{{end}}{{end}}
+<button type="button" class="danger" disabled>Удалить профиль</button>
+{{else}}
+<form method="post" action="/hosting/accounts/{{.Account.ID}}/delete" class="hosting-delete-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="muted">Будут удалены профиль, услуги, сохранённые данные API и состояние уведомлений. Мониторы и история проверок не удаляются. Токен у провайдера не отзывается.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю удаление профиля «{{.Account.Name}}».</label>
+<button type="submit" class="danger">Удалить профиль</button>
+</form>
+{{end}}
+</details>
+</details>
+{{else}}<p>{{if .HostingAccounts}}Нет подходящих профилей. Сбросьте фильтры.{{else}}Аккаунты хостингов пока не добавлены.{{end}}</p>{{end}}
+</section>
+</div>
+{{template "foot" .}}

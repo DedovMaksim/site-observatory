@@ -2,6 +2,8 @@ package web
 
 import (
 	"html/template"
+ "example.com/site-observatory/internal/storage"
+ "example.com/site-observatory/internal/hostingwatch"
 	"bytes"
 	"example.com/site-observatory/internal/version"
  "net/http"
@@ -58,4 +60,125 @@ func TestFooterUsesCurrentVersion(t *testing.T) {
 	if strings.Contains(out.String(), "Самостоятельное размещение") {
 		t.Fatal("obsolete footer text")
 	}
+}
+
+func TestHostingDashboardTemplatesExecute(t *testing.T) {
+ tpl,err:=template.New("base").Funcs(pageTemplateFuncs()).ParseFS(assets,"templates/*.html")
+ if err!=nil{t.Fatal(err)}
+ zero:=0.0
+ service:=hostingProfileService{HostingService:storage.HostingService{ID:1,AccountID:1,Name:"Shared",Kind:"shared"},KindLabel:"Виртуальный хостинг",Sites:[]hostingProfileSite{{ID:1,Name:"Example",URL:"https://example.com"}},AvailableSites:[]hostingProfileSite{{ID:2,Name:"Other",URL:"https://example.org"}}}
+ a:=storage.HostingAccount{ID:1,Provider:"spaceweb",Name:"SpaceWeb",Login:"test"}
+ b:=storage.HostingBilling{Connected:true,Days:14}
+ for _,tc:=range []struct{page string;v view;want string}{
+  {"hosting-dashboard.html",view{CSRF:"test-csrf",HostingAPIAvailable:true,HostingSummary:[]hostingSummary{{Account:a,Billing:b,SpaceWeb:storage.SpaceWebBilling{BonusBalance:&zero},ProfileServices:[]hostingProfileService{service},Sites:1}}},"Управление SpaceWeb API"},
+  {"hosting-dashboard.html",view{HostingAPIAvailable:true,HostingSummary:[]hostingSummary{{Account:storage.HostingAccount{ID:2,Provider:"beget",Name:"Beget",Login:"test"}}}},"Управление Beget API"},
+  {"hosting-dashboard.html",view{},"Нет аккаунтов"},
+  {"hosting-dashboard-matches.html",view{HostingMatchAccount:a,HostingMatchService:1,HostingMatchDone:true,HostingMatches:[]hostingwatch.Match{{ID:2,Name:"Other",Host:"example.org",OtherHosting:true}}},"Есть другие привязки"},
+  {"hosting-panel",view{Monitor:storage.Monitor{ID:1},HostingBindings:[]storage.HostingBinding{{Account:a,Service:service.HostingService,Billing:b}}},"Открыть профиль хостинга"},
+ }{
+  var out bytes.Buffer
+  if err:=tpl.ExecuteTemplate(&out,tc.page,tc.v);err!=nil{t.Fatalf("%s: %v",tc.page,err)}
+  if !strings.Contains(out.String(),tc.want){t.Fatalf("%s missing %q",tc.page,tc.want)}
+  if strings.Contains(out.String(),"%!f("){t.Fatalf("%s malformed money",tc.page)}
+ }
+}
+
+func TestHostingRoutesAndAuthentication(t *testing.T){
+ s:=&Server{mux:http.NewServeMux()}
+ s.routes()
+ for _,tc:=range []struct{method,path,pattern string}{
+  {"GET","/hosting","GET /hosting"},
+  {"POST","/hosting/accounts","POST /hosting/accounts"},
+  {"POST","/hosting/accounts/1/edit","POST /hosting/accounts/{id}/edit"},
+  {"POST","/hosting/accounts/1/delete","POST /hosting/accounts/{id}/delete"},
+  {"POST","/hosting/accounts/1/services/delete","POST /hosting/accounts/{id}/services/{action}"},
+  {"POST","/hosting/accounts/1/bindings","POST /hosting/accounts/{id}/bindings"},
+  {"POST","/hosting/accounts/1/beget","POST /hosting/accounts/{id}/beget"},
+  {"POST","/hosting/accounts/1/spaceweb","POST /hosting/accounts/{id}/spaceweb"},
+  {"POST","/hosting/accounts/1/matches","POST /hosting/accounts/{id}/matches"},
+ }{
+  req:=httptest.NewRequest(tc.method,tc.path,nil)
+  _,pattern:=s.mux.Handler(req)
+  if pattern!=tc.pattern{t.Fatalf("%s: %q want %q",tc.path,pattern,tc.pattern)}
+  w:=httptest.NewRecorder()
+  s.mux.ServeHTTP(w,req)
+  if w.Code!=303||w.Header().Get("Location")!="/login"{t.Fatalf("unauthenticated %s: %d",tc.path,w.Code)}
+ }
+}
+
+func TestHostingSummarySorting(t *testing.T){
+ rows:=[]hostingSummary{
+  {Account:storage.HostingAccount{ID:1,Name:"Alpha",Provider:"spaceweb"},Billing:storage.HostingBilling{Connected:true,Days:2,Balance:0},APIState:"Данные устарели",Sites:4},
+  {Account:storage.HostingAccount{ID:2,Name:"Beta",Provider:"beget"},Billing:storage.HostingBilling{Connected:true,Days:14,Balance:0},APIState:"Подключён",Sites:2},
+  {Account:storage.HostingAccount{ID:3,Name:"Gamma",Provider:"machost"},ManualDate:"2026-12-01",ManualDays:-2,Services:3},
+  {Account:storage.HostingAccount{ID:4,Name:"Delta",Provider:"spaceweb"},Billing:storage.HostingBilling{Connected:true,Days:45,Balance:100},APIState:"Подключён",ManualDate:"2026-12-08",ManualDays:5,Sites:1},
+ }
+ for _,tc:=range []struct{order string;want []int64}{
+  {"provider",[]int64{2,3,1,4}},
+  {"name",[]int64{1,2,4,3}},
+  {"deadline",[]int64{3,4,2,1}},
+  {"balance",[]int64{2,4,1,3}},
+  {"sites",[]int64{1,2,4,3}},
+  {"services",[]int64{3,1,2,4}},
+ }{
+  got:=append([]hostingSummary(nil),rows...)
+  sortHostingSummary(got,tc.order)
+  for i,id:=range tc.want{if got[i].Account.ID!=id{t.Fatalf("%s index %d: got %d want %d",tc.order,i,got[i].Account.ID,id)}}
+ }
+}
+
+func TestHostingStatusColors(t *testing.T){
+ for _,tc:=range []struct{days int;class string}{{-1,"domain-critical"},{0,"domain-critical"},{7,"domain-critical"},{8,"domain-warning"},{30,"domain-warning"},{31,"domain-safe"}}{
+  if got:=hostingDaysClass(tc.days);got!=tc.class{t.Fatalf("days %d: %s",tc.days,got)}
+ }
+ for _,tc:=range []struct{row hostingSummary;class,label string}{
+  {hostingSummary{},"domain-unknown","Нет сроков"},
+  {hostingSummary{ManualDate:"2026-12-01",ManualDays:-2,Attention:true},"domain-critical","Просрочено"},
+  {hostingSummary{Billing:storage.HostingBilling{Connected:true,Days:0},APIState:"Данные устарели",Attention:true},"domain-warning","Устаревшие данные"},
+  {hostingSummary{APIState:"Ошибка синхронизации",Attention:true},"domain-critical","Ошибка API"},
+  {hostingSummary{Billing:storage.HostingBilling{Connected:true,Days:45,Balance:0},APIState:"Подключён"},"domain-safe","Норма"},
+ }{
+  if tc.row.AttentionClass()!=tc.class||tc.row.AttentionLabel()!=tc.label{t.Fatalf("status: %s %s",tc.row.AttentionClass(),tc.row.AttentionLabel())}
+ }
+}
+
+func TestHostingCombinedFilters(t *testing.T){
+ rows:=[]hostingSummary{
+  {Account:storage.HostingAccount{ID:1,Provider:"spaceweb",Name:"Основной",Login:"alpha"},Billing:storage.HostingBilling{Connected:true,Days:14},APIState:"Подключён",Attention:true,ProfileServices:[]hostingProfileService{{HostingService:storage.HostingService{Name:"Shared"},Sites:[]hostingProfileSite{{Name:"Example",URL:"https://example.com"}}}}},
+  {Account:storage.HostingAccount{ID:2,Provider:"spaceweb",Name:"Резерв"},Billing:storage.HostingBilling{Connected:true,Days:0},APIState:"Данные устарели",Attention:true},
+  {Account:storage.HostingAccount{ID:3,Provider:"machost",Name:"Рабочий"},ManualDate:"2026-12-01",ManualDays:-2,Attention:true},
+  {Account:storage.HostingAccount{ID:4,Provider:"custom",Name:"Без срока"}},
+ }
+ for _,tc:=range []struct{filter hostingFilter;want []int64}{
+  {hostingFilter{Provider:"spaceweb",Status:"attention",Search:"EXAMPLE.COM"},[]int64{1}},
+  {hostingFilter{Search:" АЛЬФА "},nil},
+  {hostingFilter{Search:" ALPHA "},[]int64{1}},
+  {hostingFilter{Search:"shared"},[]int64{1}},
+  {hostingFilter{Status:"critical"},[]int64{3}},
+  {hostingFilter{Status:"unknown"},[]int64{2,4}},
+  {hostingFilter{Status:"error"},[]int64{2}},
+  {hostingFilter{Status:"api"},[]int64{1,2}},
+  {hostingFilter{Status:"manual"},[]int64{3,4}},
+  {hostingFilter{Provider:"custom",Status:"critical"},nil},
+ }{
+  got:=filterHostingSummary(rows,tc.filter)
+  if len(got)!=len(tc.want){t.Fatalf("%+v: got %d want %d",tc.filter,len(got),len(tc.want))}
+  for i,id:=range tc.want{if got[i].Account.ID!=id{t.Fatalf("%+v: got %d want %d",tc.filter,got[i].Account.ID,id)}}
+ }
+ got:=filterHostingSummary(rows,hostingFilter{Status:"attention"})
+ sortHostingSummary(got,"deadline")
+ for i,id:=range []int64{3,1,2}{if got[i].Account.ID!=id{t.Fatalf("combined sort: got %d want %d",got[i].Account.ID,id)}}
+ if rows[0].Account.ID!=1||rows[1].Account.ID!=2{t.Fatal("original order modified")}
+ accounts:=[]storage.HostingAccount{rows[0].Account,rows[1].Account,rows[2].Account,rows[3].Account}
+ f:=readHostingFilter(httptest.NewRequest("GET","/hosting?provider=missing&status=invalid&sort=invalid&q=%20alpha%20",nil),accounts)
+ if f.Provider!=""||f.Status!=""||f.Sort!="provider"||f.Search!="alpha"||len(f.Providers)!=3{t.Fatalf("invalid filter normalization: %+v",f)}
+}
+
+func TestHostingDateFormatting(t *testing.T){
+ t.Setenv("APP_TIMEZONE","UTC")
+ if got:=hostingDate("2026-12-17");got!="17.12.2026"{t.Fatal(got)}
+ if got:=hostingDate("");got!="—"{t.Fatal(got)}
+ if got:=hostingTimestamp("2026-12-03T09:30:00Z");got!="03.12.2026 09:30 UTC"{t.Fatal(got)}
+ t.Setenv("APP_TIMEZONE","Europe/Moscow")
+ if got:=hostingTimestamp("2026-12-03T09:30:00Z");!strings.HasPrefix(got,"03.12.2026 12:30"){t.Fatal(got)}
 }

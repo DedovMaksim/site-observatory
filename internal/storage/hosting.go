@@ -194,3 +194,105 @@ func (d *DB) SetMonitorHostingExpiry(monitorID,serviceID int64,date string) erro
  if n==0{return sql.ErrNoRows}
  return nil
 }
+
+// ErrHostingIdentityLocked prevents changing credentials' identity while API is connected.
+var ErrHostingIdentityLocked = errors.New("hosting API identity is locked")
+
+func (d *DB) UpdateHostingAccount(a HostingAccount) error {
+ a.Provider = strings.ToLower(strings.TrimSpace(a.Provider))
+ a.Name = strings.TrimSpace(a.Name)
+ a.Login = strings.TrimSpace(a.Login)
+ if a.ID <= 0 || a.Provider == "" || a.Name == "" || len(a.Provider)>100 || len(a.Name)>150 || len(a.Login)>150 { return errors.New("invalid hosting account") }
+ // The guard is part of the UPDATE, not a separate check before the write.
+ result, err := d.Exec(`UPDATE hosting_accounts SET provider=?,name=?,login=? WHERE id=? AND ((provider=? AND login=?) OR NOT EXISTS (SELECT 1 FROM hosting_billing WHERE account_id=hosting_accounts.id))`,a.Provider,a.Name,a.Login,a.ID,a.Provider,a.Login)
+ if err != nil { return err }
+ n, err := result.RowsAffected()
+ if err != nil { return err }
+ if n != 0 { return nil }
+ var exists int
+ if err = d.QueryRow("SELECT COUNT(*) FROM hosting_accounts WHERE id=?",a.ID).Scan(&exists); err != nil { return err }
+ if exists == 0 { return sql.ErrNoRows }
+ return ErrHostingIdentityLocked
+}
+
+var ErrHostingAccountLinked = errors.New("hosting account has linked monitors")
+
+// DeleteHostingAccount removes only an unused account and its dependent data.
+// The first write is guarded by the same link predicate as the final deletion.
+func (d *DB) DeleteHostingAccount(aid int64) error {
+ tx, err := d.Begin()
+ if err != nil { return err }
+ defer tx.Rollback()
+ result, err := tx.Exec(`UPDATE hosting_accounts SET name=name WHERE id=? AND NOT EXISTS (SELECT 1 FROM hosting_services s JOIN monitor_hosting m ON m.service_id=s.id WHERE s.account_id=hosting_accounts.id)`,aid)
+ if err != nil { return err }
+ n, err := result.RowsAffected()
+ if err != nil { return err }
+ if n==0 {
+  var exists int
+  if err=tx.QueryRow("SELECT COUNT(*) FROM hosting_accounts WHERE id=?",aid).Scan(&exists);err!=nil{return err}
+  if exists==0{return sql.ErrNoRows}
+  return ErrHostingAccountLinked
+ }
+ for _,query := range []string{
+  "DELETE FROM hosting_alert_state WHERE scope='manual' AND entity_id IN (SELECT id FROM hosting_services WHERE account_id=?)",
+  "DELETE FROM hosting_alert_state WHERE scope IN ('beget','spaceweb') AND entity_id=?",
+  "DELETE FROM hosting_spaceweb_details WHERE account_id=?",
+  "DELETE FROM hosting_billing WHERE account_id=?",
+  "DELETE FROM hosting_services WHERE account_id=?",
+  "DELETE FROM hosting_accounts WHERE id=?",
+ } {
+  if _,err=tx.Exec(query,aid);err!=nil{return err}
+ }
+ return tx.Commit()
+}
+
+func (d *DB) UpdateHostingService(s HostingService) error {
+ s.Name=strings.TrimSpace(s.Name)
+ if s.ID<=0 || s.AccountID<=0 || s.Name=="" || len(s.Name)>150 || !ValidHostingDate(s.ManualExpiry) {return errors.New("invalid hosting service")}
+ switch s.Kind {case "shared","vps","dedicated","other":default:return errors.New("invalid hosting kind")}
+ result,err:=d.Exec(`UPDATE hosting_services SET name=?,kind=?,manual_expiry=? WHERE id=? AND account_id=?`,s.Name,s.Kind,s.ManualExpiry,s.ID,s.AccountID)
+ if err!=nil{return err}
+ n,err:=result.RowsAffected();if err!=nil{return err};if n==0{return sql.ErrNoRows}
+ return nil
+}
+
+// ChangeHostingServiceMonitor restricts the mutation to a service of the
+// specified account. No monitor or monitoring history is deleted.
+func (d *DB) ChangeHostingServiceMonitor(aid,sid,mid int64,link bool) error {
+ tx,err:=d.Begin();if err!=nil{return err}
+ defer tx.Rollback()
+ // Acquire the write lock and verify ownership before changing the binding.
+ result,err:=tx.Exec("UPDATE hosting_services SET name=name WHERE id=? AND account_id=?",sid,aid)
+ if err!=nil{return err}
+ n,err:=result.RowsAffected();if err!=nil{return err};if n==0{return sql.ErrNoRows}
+ var exists int
+ if err=tx.QueryRow("SELECT COUNT(*) FROM monitors WHERE id=?",mid).Scan(&exists);err!=nil{return err}
+ if exists==0{return sql.ErrNoRows}
+ if link {
+  _,err=tx.Exec("INSERT INTO monitor_hosting(monitor_id,service_id) VALUES(?,?) ON CONFLICT(monitor_id,service_id) DO NOTHING",mid,sid)
+ }else{
+  _,err=tx.Exec("DELETE FROM monitor_hosting WHERE monitor_id=? AND service_id=?",mid,sid)
+ }
+ if err!=nil{return err}
+ return tx.Commit()
+}
+
+var ErrHostingServiceLinked = errors.New("hosting service has linked monitors")
+
+// DeleteHostingService removes an unused service and its manual alert state.
+// Account-level billing and other services are intentionally preserved.
+func (d *DB) DeleteHostingService(aid,sid int64) error {
+ tx,err:=d.Begin();if err!=nil{return err}
+ defer tx.Rollback()
+ result,err:=tx.Exec(`DELETE FROM hosting_services WHERE id=? AND account_id=? AND NOT EXISTS (SELECT 1 FROM monitor_hosting WHERE service_id=hosting_services.id)`,sid,aid)
+ if err!=nil{return err}
+ n,err:=result.RowsAffected();if err!=nil{return err}
+ if n==0 {
+  var exists int
+  if err=tx.QueryRow("SELECT COUNT(*) FROM hosting_services WHERE id=? AND account_id=?",sid,aid).Scan(&exists);err!=nil{return err}
+  if exists==0{return sql.ErrNoRows}
+  return ErrHostingServiceLinked
+ }
+ if _,err=tx.Exec("DELETE FROM hosting_alert_state WHERE scope='manual' AND entity_id=?",sid);err!=nil{return err}
+ return tx.Commit()
+}

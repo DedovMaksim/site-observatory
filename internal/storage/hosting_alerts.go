@@ -22,7 +22,7 @@ type hostingExpiry struct {
 func hostingExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpiry,error){
  out:=[]hostingExpiry{}
  rows,e:=tx.QueryContext(ctx,`SELECT s.id,a.provider,a.name,s.name,s.manual_expiry,COUNT(m.monitor_id)
- FROM hosting_services s JOIN hosting_accounts a ON a.id=s.account_id JOIN monitor_hosting m ON m.service_id=s.id
+ FROM hosting_services s JOIN hosting_accounts a ON a.id=s.account_id LEFT JOIN monitor_hosting m ON m.service_id=s.id
  GROUP BY s.id ORDER BY s.id`)
  if e!=nil{return nil,e}
  for rows.Next(){
@@ -34,8 +34,8 @@ func hostingExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpi
  }
  e=rows.Err();rows.Close();if e!=nil{return nil,e}
  rows,e=tx.QueryContext(ctx,`SELECT a.id,a.name,b.days,b.checked_at,b.last_error,COUNT(DISTINCT m.monitor_id)
- FROM hosting_billing b JOIN hosting_accounts a ON a.id=b.account_id JOIN hosting_services s ON s.account_id=a.id AND s.kind='shared'
- JOIN monitor_hosting m ON m.service_id=s.id WHERE a.provider='beget' GROUP BY a.id ORDER BY a.id`)
+ FROM hosting_billing b JOIN hosting_accounts a ON a.id=b.account_id LEFT JOIN hosting_services s ON s.account_id=a.id AND s.kind='shared'
+ LEFT JOIN monitor_hosting m ON m.service_id=s.id WHERE a.provider='beget' GROUP BY a.id ORDER BY a.id`)
  if e!=nil{return nil,e}
  for rows.Next(){
   var x hostingExpiry;var name,checked string
@@ -50,7 +50,7 @@ func hostingExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpi
  e=rows.Err();rows.Close();if e!=nil{return nil,e}
  rows,e=tx.QueryContext(ctx,`SELECT a.id,a.name,b.balance,b.days,b.checked_at,b.last_error,x.block_date,x.account_status,COUNT(DISTINCT m.monitor_id)
  FROM hosting_billing b JOIN hosting_accounts a ON a.id=b.account_id JOIN hosting_spaceweb_details x ON x.account_id=b.account_id
- JOIN hosting_services s ON s.account_id=a.id AND s.kind='shared' JOIN monitor_hosting m ON m.service_id=s.id
+ LEFT JOIN hosting_services s ON s.account_id=a.id AND s.kind='shared' LEFT JOIN monitor_hosting m ON m.service_id=s.id
  WHERE a.provider='spaceweb' GROUP BY a.id ORDER BY a.id`)
  if e!=nil{return nil,e}
  for rows.Next(){
@@ -76,7 +76,7 @@ func hostingReportLines(ctx context.Context,tx *sql.Tx,now time.Time)([]string,e
  sort.SliceStable(values,func(i,j int)bool{return values[i].Days<values[j].Days})
  lines:=[]string{"","🏠 Хостинг: сроки оплаты и прогноз блокировки"}
  var accounts,services,sites int
- e=tx.QueryRowContext(ctx,`SELECT COUNT(DISTINCT s.account_id),COUNT(DISTINCT s.id),COUNT(DISTINCT m.monitor_id) FROM hosting_services s JOIN monitor_hosting m ON m.service_id=s.id`).Scan(&accounts,&services,&sites)
+ e=tx.QueryRowContext(ctx,`SELECT (SELECT COUNT(*) FROM hosting_accounts),(SELECT COUNT(*) FROM hosting_services),(SELECT COUNT(DISTINCT monitor_id) FROM monitor_hosting)`).Scan(&accounts,&services,&sites)
  if e!=nil{return nil,e}
  type counts struct{ safe,warning,soon,critical,unknown int }
  var manual,api,spaceweb counts

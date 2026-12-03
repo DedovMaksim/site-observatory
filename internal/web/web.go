@@ -76,6 +76,10 @@ type view struct {
 	PageFilter,PageSearch string
 	PageBefore,PageAfter int
 	PageAlertPending,PageAlertActive int
+ HostingAccounts []storage.HostingAccount
+ HostingSummary []hostingSummary
+ HostingFilter hostingFilter
+ HostingServiceCount, HostingSiteCount, HostingAttentionCount int
  HostingBindings []storage.HostingBinding
  HostingOptions []storage.HostingBinding
  HostingError string
@@ -84,6 +88,8 @@ type view struct {
  HostingAPIAvailable bool
  HostingMatches []hostingwatch.Match
  HostingMatchService int64
+ HostingMatchAccount storage.HostingAccount
+ HostingMatchServiceName string
  HostingMatchDone bool
 }
 
@@ -96,7 +102,7 @@ func New(db *storage.DB, a *auth.Manager, c monitor.Checker, n *notify.Telegram)
 	s.routes()
 	return s, nil
 }
-func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"uptimeValue": func(v *float64) float64 { if v==nil{return 0};return *v }, "indexOrNil": func(checks []storage.Check) *storage.Check { if len(checks)==0 { return nil }; return &checks[0] }, "timingMS": func(v *int64) string { if v==nil { return "—" }; return fmt.Sprintf("%d мс", *v) }, "appVersion": func() string { return version.Current }, "percent": func(x, y int) string {
+func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"hostingProvider": hostingProviderName, "hostingKnownProvider": hostingKnownProvider, "hostingKind": hostingKindName, "hostingMoney": hostingMoney, "hostingDate": hostingDate, "hostingTimestamp": hostingTimestamp, "hostingDaysClass": hostingDaysClass, "hostingDaysLabel": hostingDaysLabel, "hostingAPIClass": hostingAPIClass, "uptimeValue": func(v *float64) float64 { if v==nil{return 0};return *v }, "indexOrNil": func(checks []storage.Check) *storage.Check { if len(checks)==0 { return nil }; return &checks[0] }, "timingMS": func(v *int64) string { if v==nil { return "—" }; return fmt.Sprintf("%d мс", *v) }, "appVersion": func() string { return version.Current }, "percent": func(x, y int) string {
 		if y == 0 {
 			return "0"
 		}
@@ -129,11 +135,19 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /monitors/{id}", s.require(s.detail))
  s.mux.HandleFunc("POST /monitors/{id}/hosting", s.require(s.hostingChange))
  s.mux.HandleFunc("POST /monitors/{id}/hosting/detect", s.require(s.hostingDetect))
- s.mux.HandleFunc("POST /monitors/{id}/hosting/matches", s.require(s.hostingMatches))
 	s.mux.HandleFunc("GET /monitors/{id}/edit", s.require(s.editForm))
 	s.mux.HandleFunc("POST /monitors/{id}/edit", s.require(s.update))
 	s.mux.HandleFunc("POST /monitors/{id}/delete", s.require(s.delete))
 	s.mux.HandleFunc("GET /incidents", s.require(s.incidents))
+	s.mux.HandleFunc("GET /hosting", s.require(s.hostingDashboard))
+	s.mux.HandleFunc("POST /hosting/accounts", s.require(s.hostingAccountCreate))
+	s.mux.HandleFunc("POST /hosting/accounts/{id}/edit", s.require(s.hostingAccountEdit))
+	s.mux.HandleFunc("POST /hosting/accounts/{id}/delete", s.require(s.hostingAccountDelete))
+	s.mux.HandleFunc("POST /hosting/accounts/{id}/services/{action}", s.require(s.hostingServiceSave))
+	s.mux.HandleFunc("POST /hosting/accounts/{id}/bindings", s.require(s.hostingServiceMonitor))
+	s.mux.HandleFunc("POST /hosting/accounts/{id}/beget", s.require(s.hostingBegetAPI))
+	s.mux.HandleFunc("POST /hosting/accounts/{id}/spaceweb", s.require(s.hostingSpaceWebAPI))
+	s.mux.HandleFunc("POST /hosting/accounts/{id}/matches", s.require(s.hostingDashboardMatches))
 	s.mux.HandleFunc("GET /domains", s.require(s.domainList))
 	s.mux.HandleFunc("GET /sitemaps", s.require(s.sitemapList))
 	s.mux.HandleFunc("GET /robots", s.require(s.robotsList))
@@ -439,4 +453,10 @@ func latencyGraph(series []int64)string {
   points=append(points,strconv.Itoa(x)+","+strconv.Itoa(y))
  }
  return strings.Join(points," ")
+}
+
+// hostingMoney distinguishes an absent balance from a real zero balance.
+func hostingMoney(v *float64) string {
+ if v == nil { return "Нет данных" }
+ return fmt.Sprintf("%.2f ₽", *v)
 }
