@@ -141,3 +141,35 @@ func TestHostingStatusColors(t *testing.T){
   if tc.row.AttentionClass()!=tc.class||tc.row.AttentionLabel()!=tc.label{t.Fatalf("status: %s %s",tc.row.AttentionClass(),tc.row.AttentionLabel())}
  }
 }
+
+func TestHostingCombinedFilters(t *testing.T){
+ rows:=[]hostingSummary{
+  {Account:storage.HostingAccount{ID:1,Provider:"spaceweb",Name:"Основной",Login:"alpha"},Billing:storage.HostingBilling{Connected:true,Days:14},APIState:"Подключён",Attention:true,ProfileServices:[]hostingProfileService{{HostingService:storage.HostingService{Name:"Shared"},Sites:[]hostingProfileSite{{Name:"Example",URL:"https://example.com"}}}}},
+  {Account:storage.HostingAccount{ID:2,Provider:"spaceweb",Name:"Резерв"},Billing:storage.HostingBilling{Connected:true,Days:0},APIState:"Данные устарели",Attention:true},
+  {Account:storage.HostingAccount{ID:3,Provider:"machost",Name:"Рабочий"},ManualDate:"2026-12-01",ManualDays:-2,Attention:true},
+  {Account:storage.HostingAccount{ID:4,Provider:"custom",Name:"Без срока"}},
+ }
+ for _,tc:=range []struct{filter hostingFilter;want []int64}{
+  {hostingFilter{Provider:"spaceweb",Status:"attention",Search:"EXAMPLE.COM"},[]int64{1}},
+  {hostingFilter{Search:" АЛЬФА "},nil},
+  {hostingFilter{Search:" ALPHA "},[]int64{1}},
+  {hostingFilter{Search:"shared"},[]int64{1}},
+  {hostingFilter{Status:"critical"},[]int64{3}},
+  {hostingFilter{Status:"unknown"},[]int64{2,4}},
+  {hostingFilter{Status:"error"},[]int64{2}},
+  {hostingFilter{Status:"api"},[]int64{1,2}},
+  {hostingFilter{Status:"manual"},[]int64{3,4}},
+  {hostingFilter{Provider:"custom",Status:"critical"},nil},
+ }{
+  got:=filterHostingSummary(rows,tc.filter)
+  if len(got)!=len(tc.want){t.Fatalf("%+v: got %d want %d",tc.filter,len(got),len(tc.want))}
+  for i,id:=range tc.want{if got[i].Account.ID!=id{t.Fatalf("%+v: got %d want %d",tc.filter,got[i].Account.ID,id)}}
+ }
+ got:=filterHostingSummary(rows,hostingFilter{Status:"attention"})
+ sortHostingSummary(got,"deadline")
+ for i,id:=range []int64{3,1,2}{if got[i].Account.ID!=id{t.Fatalf("combined sort: got %d want %d",got[i].Account.ID,id)}}
+ if rows[0].Account.ID!=1||rows[1].Account.ID!=2{t.Fatal("original order modified")}
+ accounts:=[]storage.HostingAccount{rows[0].Account,rows[1].Account,rows[2].Account,rows[3].Account}
+ f:=readHostingFilter(httptest.NewRequest("GET","/hosting?provider=missing&status=invalid&sort=invalid&q=%20alpha%20",nil),accounts)
+ if f.Provider!=""||f.Status!=""||f.Sort!="provider"||f.Search!="alpha"||len(f.Providers)!=3{t.Fatalf("invalid filter normalization: %+v",f)}
+}
