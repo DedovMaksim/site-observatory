@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.9.5 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.9.6 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -21,6 +21,7 @@ Site Observatory is a lightweight web application for monitoring the availabilit
 | **Sitemap.xml** | Supports sitemap indexes, nested XML and gzip; detects added/removed URLs and maintains change history |
 | **Robots.txt** | Watches availability and content changes; highlights potential root-disallow rules and sitemap-directive changes |
 | **Page SEO audit** | Optionally checks URLs from sitemap for HTTP status, HTML title, canonical and robots directives, with searchable and filtered reports |
+| **Hosting monitoring** | Dedicated hosting accounts and services dashboard, independent manual expiry tracking, encrypted Beget and SpaceWeb integrations, site matching and Telegram reminders |
 | **REST API** | Read-only JSON endpoints authenticated with separate Bearer API keys |
 | **MCP** | Local stdio server exposing six read-only tools for AI agents, including GitHub Copilot in VS Code |
 
@@ -203,7 +204,7 @@ go build ./cmd/mcp
 
 GitHub Actions runs static checks, race-enabled tests and cross-builds for Windows AMD64, Linux AMD64 and Linux ARM64. **Passing CI does not replace production smoke tests.**
 
-The project is currently an evolving **v0.9.5 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
+The project is currently an evolving **v0.9.6 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
 
 ## Author and licensing
 
@@ -247,29 +248,32 @@ Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DA
 - Upgrading from v0.9.1/v0.9.2 creates additive SQLite tables automatically. Preserve the existing database, keys and environment. The first daily report may be queued immediately after startup if today's scheduled time has passed. Test on a database copy and keep a verified offline backup before deployment.
 - CI artifacts now include a SHA-256 checksum for the actual executable. Use that checksum (not the ZIP digest) with the update script.
 
-## Hosting monitoring (v0.9.5 Beta)
+## Hosting monitoring (v0.9.6 Beta)
 
-Open a monitor's Hosting section. Create a provider/account/service or attach an existing service. Multiple sites may share a service; separate customer accounts remain separate even with the same provider. DNS suggestions are advisory, not proof of hosting ownership. Enter an optional manual paid-until date; clearing it removes the date for all sites linked to that service.
+Open the dedicated Hosting (Хостинги) page at `/hosting`. Create an account and its services independently of website monitors. Search accounts, services or linked sites, filter by provider or status, and sort by provider, name, nearest known deadline, balance or counts. Summary statistics remain global. Each profile provides service management, manual dates, site bindings and supported API controls. Monitor cards retain hosting information, DNS suggestions, link/unlink controls and a shortcut to the profile. Accounts and services cannot be deleted while sites are linked. Confirm deletion explicitly. Multiple sites may share a service; separate customer accounts remain separate even with the same provider. DNS suggestions are advisory, not proof of hosting ownership. Enter an optional manual paid-until date; clearing it removes the date for all sites linked to that service.
 
-For Beget shared hosting, create a separate API password in the provider panel if supported; do not disable two-factor authentication or reuse the main account password. Enter the account login when creating the account, then use the Beget API section to verify and connect the password. The adapter uses HTTPS POST for read-only account information and site listing. The daily synchronization runs per linked account, not per monitor. Failed requests retain the last successful snapshot. The displayed days to blocking are a provider forecast at the time of the check, not a contractual paid-until date. The manual date remains independent. Use Find related sites to compare hostnames (including www aliases), then confirm each proposed binding. No automatic transfer or renewal is performed.
+For Beget shared hosting, create a separate API password in the provider panel if supported; do not disable two-factor authentication or reuse the main account password. Enter the account login when creating the account, then use the Beget API section to verify and connect the password. The adapter uses HTTPS POST for read-only account information and site listing. The daily synchronization runs per connected account, not per monitor. Failed requests retain the last successful snapshot. The displayed days to blocking are a provider forecast at the time of the check, not a contractual paid-until date. The manual date remains independent, and manual services without linked monitors are monitored too. Use the service's Find sites via API action to compare hostnames (including www aliases), then confirm each proposed binding. No automatic transfer or renewal is performed.
 
-Telegram alerts use thresholds 30, 14, 7, 1 and 0 days, with durable deduplication per manual service/date or API account warning cycle. API readings with errors or older than 36 hours do not trigger new expiry alerts. The existing morning report includes distinct counts of linked accounts, services and monitors (including paused monitors), separate manual-service and API-account status buckets, approaching deadlines and synchronization warnings. It does not make live API calls. Global Telegram enablement applies, including Relay mode.
+Telegram alerts use thresholds 30, 14, 7, 1 and 0 days, with durable deduplication per manual service/date or API account warning cycle. API readings with errors or older than 36 hours do not trigger new expiry alerts. The existing morning report includes counts of all accounts and services and distinct linked monitors (including paused monitors), separate manual-service and API-account status buckets, approaching deadlines and synchronization warnings. It does not make live API calls. Global Telegram enablement applies, including Relay mode.
 
 API passwords are encrypted with AES-256-GCM using a separate 32-byte `hosting.key` in DATA_DIR and account-specific authenticated data. Never share or commit keys, passwords or database backups. Use HTTPS for the admin panel. The backup script copies the SQLite snapshot and available timestamped session, Telegram and hosting keys. Restore matching files under their original names while the service is stopped, with service ownership and private permissions. If a hosting key is missing while stored credentials exist, the API runner is disabled; restore the matching key. Do not overwrite or regenerate it. Keep an offline backup before migration. Hosting tables are additive; validate migration and restoration on a database copy before deploying.
 
-Limitations: automatic monitoring supports Beget and SpaceWeb shared hosting; other providers and service types use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting section is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
+Limitations: automatic monitoring supports Beget and SpaceWeb shared hosting; other providers and service types use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting dashboard is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
 
-### SpaceWeb (v0.9.5 Beta)
+### SpaceWeb (v0.9.6 Beta)
 
-Select SpaceWeb when creating a shared-hosting account and service. Open the SpaceWeb API section and choose either one-time login/password authorization or supply an existing Bearer token. The first option calls `notAuthorized/getToken` using the provider's documented JSON-RPC authentication API (https://apidoc.sweb.ru/); the password is transmitted through the trusted Site Observatory server to SpaceWeb and is not stored. Use HTTPS or the local loopback interface. The app verifies the returned or supplied token via `pay/index` before storing encrypted credentials. Automatic refresh never reuses the password. Token lifetime and read-only scope have not been established; treat it as a privileged secret, rotate if exposed, and replace it when authorization expires. Use a dedicated test account for development.
+Select SpaceWeb when creating an account; a linked service is not required for billing synchronization. Open the SpaceWeb API section and choose either one-time login/password authorization or supply an existing Bearer token. The first option calls `notAuthorized/getToken` using the provider's documented JSON-RPC authentication API (https://apidoc.sweb.ru/); the password is transmitted through the trusted Site Observatory server to SpaceWeb and is not stored. Use HTTPS or the local loopback interface. The app verifies the returned or supplied token via `pay/index` before storing encrypted credentials. Automatic refresh never reuses the password. Token lifetime and read-only scope have not been established; treat it as a privileged secret, rotate if exposed, and replace it when authorization expires. Use a dedicated test account for development.
 
 The adapter retrieves real balance, optional bonus balance, account status, predicted blocking date and days remaining. A zero balance during a trial does not by itself mean the account is blocked. The forecast is separate from the manual paid-until date. Refresh runs per linked account approximately every 24 hours; manual refresh and disconnect are available. Failed refreshes preserve the last successful snapshot, and the morning report marks failed or stale data. Disconnect removes locally stored credentials and billing snapshot; it does not revoke the provider token. The provider API calls are restricted to reading account information and technical site names, not changing services or making payments.
 
 Technical domain suggestions use the first page of `sites/index` (20 requested records). Custom-domain discovery and complete pagination are not implemented. Confirm all suggested bindings manually. SpaceWeb has been tested with a trial account using standalone API requests; the integrated UI, paid-account response variations, token lifetime, and actual Telegram delivery require additional smoke tests.
 
-SQLite migration adds `hosting_spaceweb_details` without removing existing tables. Keep `hosting.key` together with the database and other keys. Do not copy production data into an untrusted development environment.
+The earlier SpaceWeb migration adds `hosting_spaceweb_details` without removing existing tables; v0.9.6 does not introduce a new schema migration. Keep `hosting.key` together with the database and other keys. Do not copy production data into an untrusted development environment.
 
-### v0.9.5 release checklist
+### v0.9.6 release checklist
+
+- Verify `/hosting` on desktop and mobile, both themes, search/filter/sort, profile expansion, localized dates (`DD.MM.YYYY`), and the unchanged ISO date inputs. Confirm that stale API readings do not determine deadline severity or balance ordering.
+- Verify standalone accounts and manual services without linked monitors, protected account/service deletion, cross-account isolation and preserved monitor history.
 
 - Run `go test ./...`, `go vet ./...`, and CI race tests/cross-builds.
 - Test a new manual account, an existing Beget binding, and a SpaceWeb trial account. Verify one-time login/password authorization, a valid token, a rejected replacement, refresh, technical-domain suggestions, disconnect, and persistence after restart.
