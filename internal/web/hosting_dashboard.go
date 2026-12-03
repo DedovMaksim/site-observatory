@@ -43,6 +43,7 @@ type hostingProfileService struct {
  storage.HostingService
  KindLabel string
  Sites []hostingProfileSite
+ AvailableSites []hostingProfileSite
 }
 
 func hostingKindName(kind string) string {
@@ -80,6 +81,8 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
  v := view{Title:"Хостинги", HostingAccounts:accounts, HostingServiceCount:len(services)}
  if r.URL.Query().Get("delete_blocked")!="" {v.HostingError="Удаление заблокировано: сначала отвяжите все связанные мониторы."}
  if err = s.DB.QueryRow("SELECT COUNT(DISTINCT monitor_id) FROM monitor_hosting").Scan(&v.HostingSiteCount); err != nil { http.Error(w,"Не удалось загрузить связи хостингов",500); return }
+ monitors,err:=s.DB.Monitors()
+ if err!=nil{http.Error(w,"Не удалось загрузить список мониторов",500);return}
  for _, a := range accounts {
   row := hostingSummary{Account:a, APIState:"Ручной режим"}
   for _, binding := range services {
@@ -98,6 +101,11 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    queryErr = sites.Err()
    sites.Close()
    if queryErr != nil { http.Error(w,"Не удалось загрузить сайты услуги",500); return }
+   linked:=make(map[int64]bool)
+   for _,site:=range profileService.Sites{linked[site.ID]=true}
+   for _,m:=range monitors{
+    if !linked[m.ID]{profileService.AvailableSites=append(profileService.AvailableSites,hostingProfileSite{ID:m.ID,Name:m.Name,URL:m.URL})}
+   }
    row.ProfileServices = append(row.ProfileServices,profileService)
    if service.HasDate && (row.ManualDate == "" || service.ManualExpiry < row.ManualDate) {
     row.ManualDate, row.ManualDays = service.ManualExpiry, service.DaysLeft
@@ -202,5 +210,18 @@ func (s *Server) hostingServiceSave(w http.ResponseWriter,r *http.Request) {
  }
  if errors.Is(err,sql.ErrNoRows){http.NotFound(w,r);return}
  if err!=nil{http.Error(w,"Не удалось сохранить услугу",500);return}
+ http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
+}
+
+func (s *Server) hostingServiceMonitor(w http.ResponseWriter,r *http.Request) {
+ aid,err:=id(r)
+ if err!=nil||aid<=0{http.NotFound(w,r);return}
+ sid,e1:=strconv.ParseInt(r.PostForm.Get("service_id"),10,64)
+ mid,e2:=strconv.ParseInt(r.PostForm.Get("monitor_id"),10,64)
+ action:=r.PostForm.Get("action")
+ if e1!=nil||e2!=nil||sid<=0||mid<=0||(action!="link"&&action!="unlink"){http.Error(w,"Некорректная привязка",400);return}
+ err=s.DB.ChangeHostingServiceMonitor(aid,sid,mid,action=="link")
+ if errors.Is(err,sql.ErrNoRows){http.NotFound(w,r);return}
+ if err!=nil{http.Error(w,"Не удалось изменить привязку сайта",500);return}
  http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
 }
