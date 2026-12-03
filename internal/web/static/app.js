@@ -16,7 +16,7 @@ document.querySelectorAll('select[data-hosting-provider]').forEach(select=>{
   input.required=visible;
   const shared=kind?.value==='shared';
   if(loginLabel)loginLabel.textContent=shared&&select.value==='beget'?'Логин Beget (нужен для API)':'Логин (необязательно)';
-  if(hint)hint.textContent=shared&&select.value==='beget'?'После создания можно подключить отдельный API-пароль Beget. Ручная дата доступна всегда.':shared&&select.value==='spaceweb'?'SpaceWeb: Bearer-токен будет подключаться после создания аккаунта. Пока доступна ручная дата.':'Для выбранного типа услуги доступен ручной мониторинг.';
+  if(hint)hint.textContent=shared&&select.value==='beget'?'После создания можно подключить отдельный API-пароль Beget. Ручная дата доступна всегда.':shared&&select.value==='spaceweb'?'SpaceWeb: после создания аккаунта можно подключить Bearer-токен. Ручная дата доступна всегда.':'Для выбранного типа услуги доступен ручной мониторинг.';
  };
  select.addEventListener('change',sync);
  kind?.addEventListener('change',sync);

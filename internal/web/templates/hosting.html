@@ -11,7 +11,7 @@
 <dt>Оплачен до</dt><dd>{{if .Service.HasDate}}{{.Service.ManualExpiry}} · <span class="domain-status {{if le .Service.DaysLeft 7}}domain-critical{{else if le .Service.DaysLeft 30}}domain-warning{{else}}domain-safe{{end}}">{{if lt .Service.DaysLeft 0}}Срок истёк ({{.Service.DaysLeft}} дн.){{else if eq .Service.DaysLeft 0}}Сегодня{{else}}Осталось {{.Service.DaysLeft}} дн.{{end}}</span>{{else}}Не указано{{end}}</dd>
 <dt>Режим мониторинга</dt><dd>{{if .Billing.Connected}}{{if .Billing.LastError}}API: ошибка синхронизации{{else}}Автоматический через API{{end}}{{else}}Ручной{{end}}</dd>
 <dt>Источник даты</dt><dd>{{if .Service.HasDate}}Вручную{{else}}Нет данных{{end}}</dd>
-{{if .Billing.Connected}}<dt>Тариф Beget</dt><dd>{{.Billing.Plan}}</dd><dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd><dt>Дней до блокировки (на момент проверки)</dt><dd>{{.Billing.Days}}</dd><dt>Последняя успешная синхронизация</dt><dd>{{.Billing.CheckedAt}} UTC</dd>{{if .Billing.LastError}}<dt>Состояние API</dt><dd class="down">{{.Billing.LastError}} · данные могут устареть</dd>{{end}}{{end}}
+{{if .Billing.Connected}}{{if eq .Account.Provider "beget"}}<dt>Тариф Beget</dt><dd>{{.Billing.Plan}}</dd>{{else if eq .Account.Provider "spaceweb"}}<dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd><dt>Прогнозируемая дата блокировки</dt><dd>{{.SpaceWeb.BlockDate}}</dd><dt>Бонусный баланс</dt><dd>{{if .SpaceWeb.BonusBalance}}{{with .SpaceWeb.BonusBalance}}{{.}}{{end}} ₽{{else}}Нет данных{{end}}</dd>{{end}}<dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd><dt>Дней до блокировки (на момент проверки)</dt><dd>{{.Billing.Days}}</dd><dt>Последняя успешная синхронизация</dt><dd>{{.Billing.CheckedAt}} UTC</dd>{{if .Billing.LastError}}<dt>Состояние API</dt><dd class="down">{{.Billing.LastError}} · данные могут устареть</dd>{{end}}{{end}}
 </dl>
 {{if and $.HostingAPIAvailable (eq .Account.Provider "beget") (eq .Service.Kind "shared")}}
 <details class="monitor-details hosting-details"><summary>Beget API{{if .Billing.Connected}} — подключён{{end}}</summary>
@@ -19,12 +19,22 @@
 {{if .Billing.Connected}}<form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="account_id" value="{{.Account.ID}}"><button name="action" value="api_refresh">Обновить данные</button><button class="danger" name="action" value="api_disconnect">Отключить API</button></form><form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting/matches"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.Service.ID}}"><button>Найти связанные сайты</button></form>{{end}}
 <p class="muted">Баланс и прогноз блокировки относятся ко всему аккаунту. Ручная дата услуги сохраняется отдельно.</p></details>{{end}}
 {{if and (eq .Account.Provider "spaceweb") (eq .Service.Kind "shared")}}
-<details class="monitor-details hosting-details"><summary>SpaceWeb API — в разработке</summary>
-<div class="hosting-form">
-<label>Bearer-токен <input type="password" disabled autocomplete="off" placeholder="Подключение пока недоступно"></label>
-<p class="muted">Для подключения потребуется токен SpaceWeb. Основной пароль не нужен. Пока используйте ручную дату оплаты.</p>
-<button type="button" disabled>Проверить и подключить</button>
-</div></details>
+{{if $.HostingAPIAvailable}}
+<details class="monitor-details hosting-details"><summary>SpaceWeb API{{if .Billing.Connected}} — подключён{{end}}</summary>
+<form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="action" value="spaceweb_connect">
+<input type="hidden" name="account_id" value="{{.Account.ID}}">
+<label>Bearer-токен <input type="password" name="api_token" autocomplete="new-password" maxlength="4096" required></label>
+<p class="muted">Токен хранится в зашифрованном виде. Его полномочия и срок действия могут быть ограничены провайдером; используйте только доверенный аккаунт. Основной пароль не требуется.</p>
+<button class="primary" type="submit">Проверить и подключить / заменить токен</button>
+</form>
+{{if .Billing.Connected}}
+<form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="account_id" value="{{.Account.ID}}"><button name="action" value="spaceweb_refresh">Обновить данные</button><button class="danger" name="action" value="spaceweb_disconnect">Отключить API</button></form>
+<form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting/matches"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.Service.ID}}"><button>Найти связанные технические домены</button></form>
+<p class="muted">Пока поиск охватывает технические домены первой страницы API, не все пользовательские домены. Ручная дата услуги сохраняется отдельно.</p>
+{{end}}</details>
+{{else}}<p class="muted">API временно недоступен. Ручная дата сохраняется.</p>{{end}}
 {{else if not (and (eq .Account.Provider "beget") (eq .Service.Kind "shared"))}}
 <p class="muted">Для этого провайдера и типа услуги доступен ручной мониторинг.</p>
 {{else if not $.HostingAPIAvailable}}<p class="muted">API временно недоступен. Ручная дата сохраняется.</p>{{end}}
