@@ -99,7 +99,7 @@ func New(db *storage.DB, a *auth.Manager, c monitor.Checker, n *notify.Telegram)
 	s.routes()
 	return s, nil
 }
-func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"hostingProvider": hostingProviderName, "uptimeValue": func(v *float64) float64 { if v==nil{return 0};return *v }, "indexOrNil": func(checks []storage.Check) *storage.Check { if len(checks)==0 { return nil }; return &checks[0] }, "timingMS": func(v *int64) string { if v==nil { return "—" }; return fmt.Sprintf("%d мс", *v) }, "appVersion": func() string { return version.Current }, "percent": func(x, y int) string {
+func pageTemplateFuncs() template.FuncMap { return template.FuncMap{"hostingProvider": hostingProviderName, "hostingMoney": hostingMoney, "uptimeValue": func(v *float64) float64 { if v==nil{return 0};return *v }, "indexOrNil": func(checks []storage.Check) *storage.Check { if len(checks)==0 { return nil }; return &checks[0] }, "timingMS": func(v *int64) string { if v==nil { return "—" }; return fmt.Sprintf("%d мс", *v) }, "appVersion": func() string { return version.Current }, "percent": func(x, y int) string {
 		if y == 0 {
 			return "0"
 		}
@@ -443,4 +443,10 @@ func latencyGraph(series []int64)string {
   points=append(points,strconv.Itoa(x)+","+strconv.Itoa(y))
  }
  return strings.Join(points," ")
+}
+
+// hostingMoney distinguishes an absent balance from a real zero balance.
+func hostingMoney(v *float64) string {
+ if v == nil { return "Нет данных" }
+ return fmt.Sprintf("%.2f ₽", *v)
 }
