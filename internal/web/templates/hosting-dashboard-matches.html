@@ -1,0 +1,15 @@
+{{template "head" .}}
+<div class="heading"><div><h1>Сопоставление сайтов</h1><p class="muted">{{hostingProvider .HostingMatchAccount.Provider}} — {{.HostingMatchAccount.Name}} / {{.HostingMatchServiceName}}</p></div><a href="/hosting#hosting-account-{{.HostingMatchAccount.ID}}">← К профилю хостинга</a></div>
+<section class="card">
+<div class="cardhead"><h2>Совпадения с мониторами</h2><span class="muted">Найдено: {{len .HostingMatches}}</span></div>
+{{if .HostingError}}<p class="alert">{{.HostingError}}</p>{{end}}
+{{if .HostingMatchDone}}
+<p class="muted">Сопоставление по точному имени хоста с учётом www. {{if eq .HostingMatchAccount.Provider "spaceweb"}}Используются технические домены SpaceWeb.{{end}} Ничего не привязывается автоматически.</p>
+<div class="tablewrap"><table><thead><tr><th>Монитор</th><th>Домен</th><th>Состояние</th><th>Действие</th></tr></thead><tbody>
+{{range .HostingMatches}}<tr><td><a href="/monitors/{{.ID}}">{{.Name}}</a></td><td>{{.Host}}</td><td>{{if .Linked}}Уже привязан{{else if .OtherHosting}}<span class="domain-status domain-warning">Есть другие привязки</span>{{else}}Не привязан{{end}}</td><td>{{if not .Linked}}<form method="post" action="/hosting/accounts/{{$.HostingMatchAccount.ID}}/bindings"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{$.HostingMatchService}}"><input type="hidden" name="monitor_id" value="{{.ID}}"><button type="submit" name="action" value="link">Привязать</button></form>{{else}}—{{end}}</td></tr>
+{{else}}<tr><td colspan="4" class="empty">Совпадений с существующими мониторами не найдено.</td></tr>{{end}}
+</tbody></table></div>
+<p class="muted">Привязка не удаляет другие связи и возвращает к профилю хостинга.</p>
+{{end}}
+</section>
+{{template "foot" .}}
