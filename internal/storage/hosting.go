@@ -214,3 +214,34 @@ func (d *DB) UpdateHostingAccount(a HostingAccount) error {
  if exists == 0 { return sql.ErrNoRows }
  return ErrHostingIdentityLocked
 }
+
+var ErrHostingAccountLinked = errors.New("hosting account has linked monitors")
+
+// DeleteHostingAccount removes only an unused account and its dependent data.
+// The first write is guarded by the same link predicate as the final deletion.
+func (d *DB) DeleteHostingAccount(aid int64) error {
+ tx, err := d.Begin()
+ if err != nil { return err }
+ defer tx.Rollback()
+ result, err := tx.Exec(`UPDATE hosting_accounts SET name=name WHERE id=? AND NOT EXISTS (SELECT 1 FROM hosting_services s JOIN monitor_hosting m ON m.service_id=s.id WHERE s.account_id=hosting_accounts.id)`,aid)
+ if err != nil { return err }
+ n, err := result.RowsAffected()
+ if err != nil { return err }
+ if n==0 {
+  var exists int
+  if err=tx.QueryRow("SELECT COUNT(*) FROM hosting_accounts WHERE id=?",aid).Scan(&exists);err!=nil{return err}
+  if exists==0{return sql.ErrNoRows}
+  return ErrHostingAccountLinked
+ }
+ for _,query := range []string{
+  "DELETE FROM hosting_alert_state WHERE scope='manual' AND entity_id IN (SELECT id FROM hosting_services WHERE account_id=?)",
+  "DELETE FROM hosting_alert_state WHERE scope IN ('beget','spaceweb') AND entity_id=?",
+  "DELETE FROM hosting_spaceweb_details WHERE account_id=?",
+  "DELETE FROM hosting_billing WHERE account_id=?",
+  "DELETE FROM hosting_services WHERE account_id=?",
+  "DELETE FROM hosting_accounts WHERE id=?",
+ } {
+  if _,err=tx.Exec(query,aid);err!=nil{return err}
+ }
+ return tx.Commit()
+}
