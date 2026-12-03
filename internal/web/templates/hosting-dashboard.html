@@ -25,7 +25,13 @@
 <div class="card stat"><span>Связанные сайты</span><strong>{{.HostingSiteCount}}</strong></div>
 <div class="card stat"><span>Требуют внимания</span><strong {{if .HostingAttentionCount}}class="down"{{end}}>{{.HostingAttentionCount}}</strong></div>
 </div>
-<section class="card"><div class="cardhead"><h2>Сводная таблица</h2><span class="muted">Аккаунтов: {{len .HostingAccounts}}</span></div>
+<section class="card"><div class="cardhead"><h2>Сводная таблица</h2><span class="muted">Показано: {{len .HostingSummary}} из {{len .HostingAccounts}}</span></div>
+<form method="get" action="/hosting" class="page-audit-filters">
+<label>Поиск <input type="search" name="q" value="{{.HostingFilter.Search}}" placeholder="Аккаунт, логин, услуга или сайт"></label>
+<label>Провайдер <select name="provider"><option value="">Все провайдеры</option>{{range .HostingFilter.Providers}}<option value="{{.}}" {{if eq . $.HostingFilter.Provider}}selected{{end}}>{{hostingProvider .}}</option>{{end}}</select></label>
+<label>Состояние <select name="status"><option value="">Все аккаунты</option><option value="attention" {{if eq .HostingFilter.Status "attention"}}selected{{end}}>Требуют внимания</option><option value="critical" {{if eq .HostingFilter.Status "critical"}}selected{{end}}>Критические сроки</option><option value="api" {{if eq .HostingFilter.Status "api"}}selected{{end}}>API подключён</option><option value="manual" {{if eq .HostingFilter.Status "manual"}}selected{{end}}>Ручной режим</option><option value="unknown" {{if eq .HostingFilter.Status "unknown"}}selected{{end}}>Нет актуальных сроков</option><option value="error" {{if eq .HostingFilter.Status "error"}}selected{{end}}>Проблемы API</option></select></label>
+<button class="primary" type="submit">Применить</button><a href="/hosting">Сбросить</a>
+</form>
 <div class="tablewrap"><table>
 <thead><tr><th>Провайдер</th><th>Аккаунт</th><th>Услуги</th><th>Сайты</th><th>Баланс</th><th>Оплата до (вручную)</th><th>Блокировка (API)</th><th>Дней (API)</th><th>API</th><th>Внимание</th></tr></thead>
 <tbody>{{range .HostingSummary}}<tr>
@@ -36,7 +42,7 @@
 <td>{{if .Billing.Connected}}{{.Billing.Days}}{{else}}—{{end}}</td>
 <td>{{.APIState}}{{if .Billing.Connected}}<small>{{.Billing.CheckedAt}}</small>{{end}}</td>
 <td>{{if .Attention}}<span class="down">Проверить</span>{{else}}—{{end}}</td>
-</tr>{{else}}<tr><td colspan="10" class="empty">Нет аккаунтов</td></tr>{{end}}</tbody></table></div>
+</tr>{{else}}<tr><td colspan="10" class="empty">{{if .HostingAccounts}}Нет подходящих аккаунтов{{else}}Нет аккаунтов{{end}}</td></tr>{{end}}</tbody></table></div>
 <p class="muted">Ручная дата — ближайшая известная дата среди услуг. Баланс и дни API — на момент последней успешной синхронизации.</p>
 </section>
 <section class="card"><div class="cardhead"><h2>Профили хостингов</h2><div><button type="button" data-hosting-expand>Развернуть все</button> <button type="button" data-hosting-collapse>Свернуть все</button></div></div>
@@ -248,7 +254,7 @@
 {{end}}
 </details>
 </details>
-{{else}}<p>Аккаунты хостингов пока не добавлены.</p>{{end}}
+{{else}}<p>{{if .HostingAccounts}}Нет подходящих профилей. Сбросьте фильтры.{{else}}Аккаунты хостингов пока не добавлены.{{end}}</p>{{end}}
 </section>
 </div>
 {{template "foot" .}}
