@@ -147,6 +147,22 @@
 </form>
 {{else}}<p class="muted">Нет доступных мониторов: все существующие сайты уже привязаны к этой услуге либо список мониторов пуст.</p>{{end}}
 </details>
+<details class="monitor-details hosting-details">
+<summary>Удаление услуги</summary>
+{{if .Sites}}
+<p class="alert">Удаление невозможно: услуга связана с мониторами. Сначала отвяжите следующие сайты:</p>
+{{range .Sites}}<p><a href="/monitors/{{.ID}}">{{.Name}}</a> — {{.URL}}</p>{{end}}
+<button type="button" class="danger" disabled>Удалить услугу</button>
+{{else}}
+<form method="post" action="/hosting/accounts/{{.AccountID}}/services/delete" class="hosting-delete-form">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="service_id" value="{{.ID}}">
+<p class="muted">Будут удалены услуга, её ручная дата оплаты и состояние ручных уведомлений. Аккаунт, другие услуги и данные API сохранятся.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю удаление услуги «{{.Name}}».</label>
+<button type="submit" class="danger">Удалить услугу</button>
+</form>
+{{end}}
+</details>
 </div>
 {{else}}<p class="muted">Услуги пока не добавлены.</p>{{end}}
 <details class="monitor-details hosting-details">
