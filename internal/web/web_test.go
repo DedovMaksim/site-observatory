@@ -105,3 +105,24 @@ func TestHostingRoutesAndAuthentication(t *testing.T){
   if w.Code!=303||w.Header().Get("Location")!="/login"{t.Fatalf("unauthenticated %s: %d",tc.path,w.Code)}
  }
 }
+
+func TestHostingSummarySorting(t *testing.T){
+ rows:=[]hostingSummary{
+  {Account:storage.HostingAccount{ID:1,Name:"Alpha",Provider:"spaceweb"},Billing:storage.HostingBilling{Connected:true,Days:2,Balance:0},APIState:"Данные устарели",Sites:4},
+  {Account:storage.HostingAccount{ID:2,Name:"Beta",Provider:"beget"},Billing:storage.HostingBilling{Connected:true,Days:14,Balance:0},APIState:"Подключён",Sites:2},
+  {Account:storage.HostingAccount{ID:3,Name:"Gamma",Provider:"machost"},ManualDate:"2026-12-01",ManualDays:-2,Services:3},
+  {Account:storage.HostingAccount{ID:4,Name:"Delta",Provider:"spaceweb"},Billing:storage.HostingBilling{Connected:true,Days:45,Balance:100},APIState:"Подключён",ManualDate:"2026-12-08",ManualDays:5,Sites:1},
+ }
+ for _,tc:=range []struct{order string;want []int64}{
+  {"provider",[]int64{2,3,1,4}},
+  {"name",[]int64{1,2,4,3}},
+  {"deadline",[]int64{3,4,2,1}},
+  {"balance",[]int64{2,4,1,3}},
+  {"sites",[]int64{1,2,4,3}},
+  {"services",[]int64{3,1,2,4}},
+ }{
+  got:=append([]hostingSummary(nil),rows...)
+  sortHostingSummary(got,tc.order)
+  for i,id:=range tc.want{if got[i].Account.ID!=id{t.Fatalf("%s index %d: got %d want %d",tc.order,i,got[i].Account.ID,id)}}
+ }
+}
