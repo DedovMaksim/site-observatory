@@ -132,7 +132,21 @@
 <button class="primary" type="submit">Сохранить услугу</button>
 </form>
 </details>
-{{if .Sites}}<div class="tablewrap"><table><thead><tr><th>Монитор</th><th>URL</th></tr></thead><tbody>{{range .Sites}}<tr><td><a href="/monitors/{{.ID}}">{{.Name}}</a></td><td class="break-text">{{.URL}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">Нет связанных сайтов.</p>{{end}}
+{{$service := .}}
+{{if .Sites}}<div class="tablewrap"><table><thead><tr><th>Монитор</th><th>URL</th><th>Действие</th></tr></thead><tbody>{{range .Sites}}<tr><td><a href="/monitors/{{.ID}}">{{.Name}}</a></td><td class="break-text">{{.URL}}</td><td><form method="post" action="/hosting/accounts/{{$service.AccountID}}/bindings">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{$service.ID}}"><input type="hidden" name="monitor_id" value="{{.ID}}"><button type="submit" class="danger" name="action" value="unlink">Отвязать</button>
+</form></td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">Нет связанных сайтов.</p>{{end}}
+<details class="monitor-details hosting-details">
+<summary>+ Привязать сайт</summary>
+{{if .AvailableSites}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/bindings">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}">
+<label>Монитор <select name="monitor_id" required><option value="">Выберите монитор</option>{{range .AvailableSites}}<option value="{{.ID}}">{{.Name}} — {{.URL}}</option>{{end}}</select></label>
+<p class="muted">Сайт может быть связан с несколькими услугами. Отвязка не удаляет монитор и историю проверок.</p>
+<button type="submit" class="primary" name="action" value="link">Привязать сайт</button>
+</form>
+{{else}}<p class="muted">Нет доступных мониторов: все существующие сайты уже привязаны к этой услуге либо список мониторов пуст.</p>{{end}}
+</details>
 </div>
 {{else}}<p class="muted">Услуги пока не добавлены.</p>{{end}}
 <details class="monitor-details hosting-details">
