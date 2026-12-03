@@ -9,6 +9,7 @@ import (
  "strings"
  "fmt"
  "strconv"
+ "sort"
 
  "example.com/site-observatory/internal/storage"
 )
@@ -139,6 +140,7 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
  }
  v.HostingFilter = readHostingFilter(r,accounts)
  v.HostingSummary = filterHostingSummary(v.HostingSummary,v.HostingFilter)
+ sortHostingSummary(v.HostingSummary,v.HostingFilter.Sort)
  s.render(w,r,"hosting-dashboard.html",v)
 }
 
@@ -316,13 +318,13 @@ func (s *Server) hostingDashboardMatches(w http.ResponseWriter,r *http.Request){
 }
 
 type hostingFilter struct {
- Search, Provider, Status string
+ Search, Provider, Status, Sort string
  Providers []string
 }
 
 func readHostingFilter(r *http.Request,accounts []storage.HostingAccount) hostingFilter {
  q:=r.URL.Query()
- f:=hostingFilter{Search:strings.TrimSpace(q.Get("q")),Status:q.Get("status")}
+ f:=hostingFilter{Search:strings.TrimSpace(q.Get("q")),Status:q.Get("status"),Sort:q.Get("sort")}
  seen:=map[string]bool{}
  for _,a:=range accounts{
   if !seen[a.Provider]{seen[a.Provider]=true;f.Providers=append(f.Providers,a.Provider)}
@@ -331,6 +333,10 @@ func readHostingFilter(r *http.Request,accounts []storage.HostingAccount) hostin
  switch f.Status{
  case "attention","critical","api","manual","unknown","error":
  default:f.Status=""
+ }
+ switch f.Sort{
+ case "name","deadline","balance","sites","services":
+ default:f.Sort="provider"
  }
  return f
 }
@@ -370,4 +376,37 @@ func filterHostingSummary(rows []hostingSummary,f hostingFilter)[]hostingSummary
   out=append(out,row)
  }
  return out
+}
+
+ // sortHostingSummary sorts the filtered view without affecting stored records.
+ // Unknown or stale financial values always follow known values.
+func sortHostingSummary(rows []hostingSummary,order string){
+ nameLess:=func(a,b hostingSummary)bool{
+  an,bn:=strings.ToLower(a.Account.Name),strings.ToLower(b.Account.Name)
+  if an!=bn{return an<bn}
+  if a.Account.Provider!=b.Account.Provider{return a.Account.Provider<b.Account.Provider}
+  return a.Account.ID<b.Account.ID
+ }
+ sort.SliceStable(rows,func(i,j int)bool{
+  a,b:=rows[i],rows[j]
+  switch order{
+  case "deadline":
+   ad,ak:=hostingNearestDays(a);bd,bk:=hostingNearestDays(b)
+   if ak!=bk{return ak}
+   if ak&&ad!=bd{return ad<bd}
+  case "balance":
+   ak:=a.Billing.Connected&&a.APIState=="Подключён"
+   bk:=b.Billing.Connected&&b.APIState=="Подключён"
+   if ak!=bk{return ak}
+   if ak&&a.Billing.Balance!=b.Billing.Balance{return a.Billing.Balance<b.Billing.Balance}
+  case "sites":
+   if a.Sites!=b.Sites{return a.Sites>b.Sites}
+  case "services":
+   if a.Services!=b.Services{return a.Services>b.Services}
+  case "name":
+  default:
+   if a.Account.Provider!=b.Account.Provider{return a.Account.Provider<b.Account.Provider}
+  }
+  return nameLess(a,b)
+ })
 }
