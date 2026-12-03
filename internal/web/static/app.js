@@ -42,3 +42,12 @@ document.querySelectorAll('select[data-hosting-provider]').forEach(select=>{
  window.addEventListener('hashchange',openTarget);
  openTarget();
 })();
+
+document.querySelector('[data-hosting-create-link]')?.addEventListener('click',()=>{
+ const form=document.getElementById('hosting-create-account');
+ if(form)form.open=true;
+});
+if(location.hash==='#hosting-create-account'){
+ const form=document.getElementById('hosting-create-account');
+ if(form)form.open=true;
+}
