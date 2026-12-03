@@ -30,6 +30,14 @@
 <label>Поиск <input type="search" name="q" value="{{.HostingFilter.Search}}" placeholder="Аккаунт, логин, услуга или сайт"></label>
 <label>Провайдер <select name="provider"><option value="">Все провайдеры</option>{{range .HostingFilter.Providers}}<option value="{{.}}" {{if eq . $.HostingFilter.Provider}}selected{{end}}>{{hostingProvider .}}</option>{{end}}</select></label>
 <label>Состояние <select name="status"><option value="">Все аккаунты</option><option value="attention" {{if eq .HostingFilter.Status "attention"}}selected{{end}}>Требуют внимания</option><option value="critical" {{if eq .HostingFilter.Status "critical"}}selected{{end}}>Критические сроки</option><option value="api" {{if eq .HostingFilter.Status "api"}}selected{{end}}>API подключён</option><option value="manual" {{if eq .HostingFilter.Status "manual"}}selected{{end}}>Ручной режим</option><option value="unknown" {{if eq .HostingFilter.Status "unknown"}}selected{{end}}>Нет актуальных сроков</option><option value="error" {{if eq .HostingFilter.Status "error"}}selected{{end}}>Проблемы API</option></select></label>
+<label>Сортировка <select name="sort">
+<option value="provider" {{if eq .HostingFilter.Sort "provider"}}selected{{end}}>По провайдеру</option>
+<option value="name" {{if eq .HostingFilter.Sort "name"}}selected{{end}}>По названию аккаунта</option>
+<option value="deadline" {{if eq .HostingFilter.Sort "deadline"}}selected{{end}}>По ближайшему сроку</option>
+<option value="balance" {{if eq .HostingFilter.Sort "balance"}}selected{{end}}>По балансу (сначала меньший)</option>
+<option value="sites" {{if eq .HostingFilter.Sort "sites"}}selected{{end}}>По количеству сайтов (больше)</option>
+<option value="services" {{if eq .HostingFilter.Sort "services"}}selected{{end}}>По количеству услуг (больше)</option>
+</select></label>
 <button class="primary" type="submit">Применить</button><a href="/hosting">Сбросить</a>
 </form>
 <div class="tablewrap"><table>
