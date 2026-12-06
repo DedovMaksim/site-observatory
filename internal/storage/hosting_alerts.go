@@ -17,6 +17,7 @@ type hostingExpiry struct {
  Days int
  Count int
  Known bool
+ RemoteID string
 }
 
 func hostingExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpiry,error){
@@ -64,7 +65,8 @@ func hostingExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpi
   out=append(out,x)
  }
  e=rows.Err();rows.Close();if e!=nil{return nil,e}
- return out,nil
+ regru,e:=regruExpiries(ctx,tx,now);if e!=nil{return nil,e}
+ return append(out,regru...),nil
 }
 
 func hostingThreshold(days int)int{
@@ -79,25 +81,28 @@ func hostingReportLines(ctx context.Context,tx *sql.Tx,now time.Time)([]string,e
  e=tx.QueryRowContext(ctx,`SELECT (SELECT COUNT(*) FROM hosting_accounts),(SELECT COUNT(*) FROM hosting_services),(SELECT COUNT(DISTINCT monitor_id) FROM monitor_hosting)`).Scan(&accounts,&services,&sites)
  if e!=nil{return nil,e}
  type counts struct{ safe,warning,soon,critical,unknown int }
- var manual,api,spaceweb counts
+ var manual,api,spaceweb,regru counts
+ var regruAccounts int
+ if e=tx.QueryRowContext(ctx,`SELECT COUNT(*) FROM hosting_regru_details x JOIN hosting_accounts a ON a.id=x.account_id WHERE a.provider='reg.ru'`).Scan(&regruAccounts);e!=nil{return nil,e}
  apiAccounts,spacewebAccounts:=0,0
  for _,v:=range values{
   c:=&manual
-  if v.Scope=="beget"{c=&api;apiAccounts++}else if v.Scope=="spaceweb"{c=&spaceweb;spacewebAccounts++}
+  if v.Scope=="beget"{c=&api;apiAccounts++}else if v.Scope=="spaceweb"{c=&spaceweb;spacewebAccounts++}else if v.Scope=="regru"{c=&regru}else if v.Scope=="regru-account"{continue}
   switch{case !v.Known:c.unknown++;case v.Days>30:c.safe++;case v.Days>7:c.warning++;case v.Days>1:c.soon++;default:c.critical++}
  }
  lines=append(lines,fmt.Sprintf("Аккаунтов: %d · услуг: %d · сайтов: %d",accounts,services,sites),
  fmt.Sprintf("Аккаунтов с API Beget: %d",apiAccounts),
  fmt.Sprintf("Аккаунтов с API SpaceWeb: %d",spacewebAccounts),
+ fmt.Sprintf("Аккаунтов с API REG.RU: %d",regruAccounts),
  fmt.Sprintf("Ручные даты: указано %d из %d услуг",services-manual.unknown,services))
  summary:=func(name string,c counts)string{return fmt.Sprintf("%s: 🟢 >30: %d · 🟡 8–30: %d · 🟠 2–7: %d · 🔴 ≤1: %d · ⚪ нет данных: %d",name,c.safe,c.warning,c.soon,c.critical,c.unknown)}
- lines=append(lines,summary("Ручные сроки (услуги)",manual),summary("Прогноз Beget (аккаунты)",api),summary("Прогноз SpaceWeb (аккаунты)",spaceweb),"","Ближайшие сроки и проблемы:")
+ lines=append(lines,summary("Ручные сроки (услуги)",manual),summary("Прогноз Beget (аккаунты)",api),summary("Прогноз SpaceWeb (аккаунты)",spaceweb),summary("Сроки REG.RU (услуги API)",regru),"","Ближайшие сроки и проблемы:")
 
  n:=0
  for _,v:=range values{
   if v.Error!=""{lines=append(lines,fmt.Sprintf("⚠️ %s — %s",v.Name,v.Error));n++;continue}
   if !v.Known{
-   if v.Scope=="manual"{lines=append(lines,fmt.Sprintf("• %s — дата оплаты не указана",v.Name));n++}
+   if v.Scope=="manual"||v.Scope=="regru"{lines=append(lines,fmt.Sprintf("• %s — дата оплаты не указана",v.Name));n++}
    continue
   }
   if v.Days>30&&v.Scope!="spaceweb"{continue}
@@ -124,12 +129,14 @@ func(d *DB) QueueHostingAlerts(ctx context.Context,now time.Time,relay bool)erro
   level:=hostingThreshold(v.Days)
   cycle:=v.Date
   if v.Scope=="beget"||v.Scope=="spaceweb"{cycle="api"}
+  scope:=v.Scope
+  if v.Scope=="regru"{scope="regru:"+v.RemoteID}
   var prevCycle string;var previous int
-  e=tx.QueryRowContext(ctx,`SELECT cycle,level FROM hosting_alert_state WHERE scope=? AND entity_id=?`,v.Scope,v.ID).Scan(&prevCycle,&previous)
+  e=tx.QueryRowContext(ctx,`SELECT cycle,level FROM hosting_alert_state WHERE scope=? AND entity_id=?`,scope,v.ID).Scan(&prevCycle,&previous)
   if e==sql.ErrNoRows{previous=31}else if e!=nil{return e}
   if prevCycle!=cycle{previous=31}
   if level==31{
-   if _,e=tx.ExecContext(ctx,`DELETE FROM hosting_alert_state WHERE scope=? AND entity_id=?`,v.Scope,v.ID);e!=nil{return e}
+   if _,e=tx.ExecContext(ctx,`DELETE FROM hosting_alert_state WHERE scope=? AND entity_id=?`,scope,v.ID);e!=nil{return e}
    continue
   }
   if level>=previous{continue}
@@ -139,7 +146,7 @@ func(d *DB) QueueHostingAlerts(ctx context.Context,now time.Time,relay bool)erro
   for _,part:=range splitDailyReport([]string{msg}){
    if _,e=tx.ExecContext(ctx,`INSERT INTO telegram_outbox(message,next_attempt_at) VALUES(?,?)`,part,now.UTC().Format(time.RFC3339));e!=nil{return e}
   }
-  if _,e=tx.ExecContext(ctx,`INSERT INTO hosting_alert_state(scope,entity_id,cycle,level) VALUES(?,?,?,?) ON CONFLICT(scope,entity_id) DO UPDATE SET cycle=excluded.cycle,level=excluded.level`,v.Scope,v.ID,cycle,level);e!=nil{return e}
+  if _,e=tx.ExecContext(ctx,`INSERT INTO hosting_alert_state(scope,entity_id,cycle,level) VALUES(?,?,?,?) ON CONFLICT(scope,entity_id) DO UPDATE SET cycle=excluded.cycle,level=excluded.level`,scope,v.ID,cycle,level);e!=nil{return e}
  }
  return tx.Commit()
 }
@@ -147,4 +154,41 @@ func(d *DB) QueueHostingAlerts(ctx context.Context,now time.Time,relay bool)erro
 func spaceWebExpiryLabel(v hostingExpiry)string{
  status:=v.Status;if status=="test"{status="тестовый"}
  return fmt.Sprintf("прогноз блокировки SpaceWeb: %s; %d дн. (на момент проверки); баланс %.2f ₽; статус: %s",notificationDate(v.Date),v.Days,v.Balance,status)
+}
+
+ // An API service is identified by account ID and remote ID, independently
+ // of local mappings. Unmapped remote services are monitored as well.
+func regruExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpiry,error){
+ rows,e:=tx.QueryContext(ctx,`SELECT a.id,a.name,r.remote_id,r.domain,r.subtype,r.expiration_date,b.checked_at,b.last_error,COUNT(DISTINCT m.monitor_id)
+ FROM hosting_regru_services r JOIN hosting_accounts a ON a.id=r.account_id JOIN hosting_billing b ON b.account_id=a.id
+ LEFT JOIN hosting_regru_links l ON l.account_id=a.id AND l.remote_id=r.remote_id
+ LEFT JOIN monitor_hosting m ON m.service_id=l.service_id
+ WHERE a.provider='reg.ru' GROUP BY a.id,r.remote_id ORDER BY a.id,r.remote_id`)
+ if e!=nil{return nil,e}
+ out:=[]hostingExpiry{}
+ for rows.Next(){
+  var x hostingExpiry;var account,domain,subtype,checked,lastError string
+  if e=rows.Scan(&x.ID,&account,&x.RemoteID,&domain,&subtype,&x.Date,&checked,&lastError,&x.Count);e!=nil{rows.Close();return nil,e}
+  x.Scope="regru"
+  x.Name=fmt.Sprintf("REG.RU — %s / ID %s %s %s",account,x.RemoteID,domain,subtype)
+  if regruFresh(checked,lastError,now){s:=HostingService{ManualExpiry:x.Date};s.Calculate(now);x.Known=s.HasDate;x.Days=s.DaysLeft}
+  out=append(out,x)
+ }
+ e=rows.Err();rows.Close();if e!=nil{return nil,e}
+ // Report synchronization problems once per account, including empty accounts.
+ rows,e=tx.QueryContext(ctx,`SELECT a.id,a.name,b.checked_at,b.last_error FROM hosting_regru_details x JOIN hosting_accounts a ON a.id=x.account_id JOIN hosting_billing b ON b.account_id=a.id WHERE a.provider='reg.ru' ORDER BY a.id`)
+ if e!=nil{return nil,e};defer rows.Close()
+ for rows.Next(){
+  var x hostingExpiry;var name,checked string
+  if e=rows.Scan(&x.ID,&name,&checked,&x.Error);e!=nil{return nil,e}
+  if regruFresh(checked,x.Error,now){continue}
+  if x.Error==""{x.Error="Данные API устарели"}
+  x.Scope="regru-account";x.Name=fmt.Sprintf("REG.RU — %s (#%d)",name,x.ID)
+  out=append(out,x)
+ }
+ return out,rows.Err()
+}
+func regruFresh(checked,lastError string,now time.Time)bool{
+ stamp,e:=time.Parse(time.RFC3339,checked)
+ return e==nil&&lastError==""&&!stamp.After(now)&&now.Sub(stamp)<=36*time.Hour
 }
