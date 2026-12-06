@@ -102,7 +102,7 @@ func hostingReportLines(ctx context.Context,tx *sql.Tx,now time.Time)([]string,e
  for _,v:=range values{
   if v.Error!=""{lines=append(lines,fmt.Sprintf("⚠️ %s — %s",v.Name,v.Error));n++;continue}
   if !v.Known{
-   if v.Scope=="manual"||v.Scope=="regru"{lines=append(lines,fmt.Sprintf("• %s — дата оплаты не указана",v.Name));n++}
+   if v.Scope=="manual"||(v.Scope=="regru"&&v.Date==""){lines=append(lines,fmt.Sprintf("• %s — дата оплаты не указана",v.Name));n++}
    continue
   }
   if v.Days>30&&v.Scope!="spaceweb"{continue}
