@@ -60,3 +60,40 @@ func TestRegruStorage(t *testing.T){
  bindings,e:=db.HostingForMonitor(mid);if e!=nil||len(bindings)!=1||bindings[0].Service.ManualExpiry!="2027-01-20"{t.Fatalf("manual binding changed: %+v %v",bindings,e)}
  old,e:=db.HostingBilling(other);if e!=nil||old.Balance!=123{t.Fatalf("other provider changed: %+v %v",old,e)}
 }
+
+func TestRegruServiceLinks(t *testing.T){
+ db,e:=Open(filepath.Join(t.TempDir(),"observatory.db"));if e!=nil{t.Fatal(e)}
+ defer db.Close()
+ now:=time.Date(2026,12,6,9,0,0,0,time.UTC)
+ aid,e:=db.CreateHostingAccount(HostingAccount{Provider:"reg.ru",Name:"REG.RU",Login:"test"});if e!=nil{t.Fatal(e)}
+ a,e:=db.HostingAccountByID(aid);if e!=nil{t.Fatal(e)}
+ other,e:=db.CreateHostingAccount(HostingAccount{Provider:"reg.ru",Name:"Other",Login:"other"});if e!=nil{t.Fatal(e)}
+ makeService:=func(account int64,kind string)int64{
+  id,err:=db.CreateHostingService(HostingService{AccountID:account,Name:"test",Kind:kind,ManualExpiry:"2027-01-20"});if err!=nil{t.Fatal(err)}
+  return id
+ }
+ sid,sid2,vps,foreign:=makeService(aid,"shared"),makeService(aid,"shared"),makeService(aid,"vps"),makeService(other,"shared")
+ b:=RegruBilling{Currency:"RUR",Services:[]RegruService{{RemoteID:"123",Type:"srv_hosting_ispmgr",ExpirationDate:"2027-01-15"}}}
+ if e=db.SetRegruLink(aid,sid,"123",now);!errors.Is(e,ErrRegruSnapshotStale){t.Fatalf("unconnected: %v",e)}
+ if e=db.ConnectVerifiedRegru(a,"cipher",b,now);e!=nil{t.Fatal(e)}
+ for _,id:=range []int64{vps,foreign}{if e=db.SetRegruLink(aid,id,"123",now);!errors.Is(e,sql.ErrNoRows){t.Fatalf("wrong service: %v",e)}}
+ if e=db.SetRegruLink(aid,sid,"999",now);!errors.Is(e,sql.ErrNoRows){t.Fatalf("unknown remote: %v",e)}
+ if e=db.SetRegruLink(aid,sid,"123",now.Add(37*time.Hour));!errors.Is(e,ErrRegruSnapshotStale){t.Fatalf("stale: %v",e)}
+ if e=db.SetRegruLink(aid,sid,"123",now);e!=nil{t.Fatal(e)}
+ if e=db.SetRegruLink(aid,sid2,"123",now);!errors.Is(e,ErrRegruAlreadyLinked){t.Fatalf("duplicate: %v",e)}
+ if e=db.UpdateHostingService(HostingService{ID:sid,AccountID:aid,Name:"test",Kind:"vps"});e==nil{t.Fatal("mapped service type changed")}
+ links,e:=db.RegruLinks(aid);if e!=nil||len(links)!=1||!links[0].Found||links[0].Remote.ExpirationDate!="2027-01-15"{t.Fatalf("link: %+v %v",links,e)}
+ c,e:=db.RegruCredential(aid);if e!=nil{t.Fatal(e)}
+ b.Services=[]RegruService{}
+ if e=db.SaveRegruRefresh(c,b,now.Add(time.Hour),false);e!=nil{t.Fatal(e)}
+ links,e=db.RegruLinks(aid);if e!=nil||len(links)!=1||links[0].Found{t.Fatalf("missing remote: %+v %v",links,e)}
+ if e=db.DisconnectVerifiedRegru(a);e!=nil{t.Fatal(e)}
+ links,e=db.RegruLinks(aid);if e!=nil||len(links)!=1||links[0].RemoteID!="123"{t.Fatalf("disconnect removed mapping: %+v %v",links,e)}
+ changed:=a;changed.Login="changed"
+ if e=db.UpdateHostingAccount(changed);!errors.Is(e,ErrHostingIdentityLocked){t.Fatalf("identity changed: %v",e)}
+ if e=db.DeleteRegruLink(other,sid);!errors.Is(e,sql.ErrNoRows){t.Fatalf("foreign unlink: %v",e)}
+ if e=db.DeleteRegruLink(aid,sid);e!=nil{t.Fatal(e)}
+ if e=db.UpdateHostingAccount(changed);e!=nil{t.Fatal(e)}
+ var date string
+ if e=db.QueryRow("SELECT manual_expiry FROM hosting_services WHERE id=?",sid).Scan(&date);e!=nil||date!="2027-01-20"{t.Fatalf("manual date changed: %s %v",date,e)}
+}
