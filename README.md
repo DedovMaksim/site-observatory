@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.9.6 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.9.7 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -21,7 +21,7 @@ Site Observatory is a lightweight web application for monitoring the availabilit
 | **Sitemap.xml** | Supports sitemap indexes, nested XML and gzip; detects added/removed URLs and maintains change history |
 | **Robots.txt** | Watches availability and content changes; highlights potential root-disallow rules and sitemap-directive changes |
 | **Page SEO audit** | Optionally checks URLs from sitemap for HTTP status, HTML title, canonical and robots directives, with searchable and filtered reports |
-| **Hosting monitoring** | Dedicated hosting accounts and services dashboard, independent manual expiry tracking, encrypted Beget and SpaceWeb integrations, site matching and Telegram reminders |
+| **Hosting monitoring** | Dedicated hosting accounts and services dashboard, independent manual expiry tracking, encrypted Beget, SpaceWeb and experimental REG.RU integrations, site matching and Telegram reminders |
 | **REST API** | Read-only JSON endpoints authenticated with separate Bearer API keys |
 | **MCP** | Local stdio server exposing six read-only tools for AI agents, including GitHub Copilot in VS Code |
 
@@ -204,7 +204,7 @@ go build ./cmd/mcp
 
 GitHub Actions runs static checks, race-enabled tests and cross-builds for Windows AMD64, Linux AMD64 and Linux ARM64. **Passing CI does not replace production smoke tests.**
 
-The project is currently an evolving **v0.9.6 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
+The project is currently an evolving **v0.9.7 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
 
 ## Author and licensing
 
@@ -236,7 +236,7 @@ In Relay mode the Settings page hides direct Bot Token and Chat ID fields, prese
 
 ## Daily Telegram report
 
-Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DAILY_REPORT_ENABLED=false` to disable or `DAILY_REPORT_TIME=HH:MM` to change the schedule. The report uses stored data only, includes domains expiring within 30 days (including overdue and unknown dates), SSL expiry and monitoring statistics. If the service starts after the scheduled time, today's report is queued once; previous days are not backfilled. The durable queue retries failed delivery. As with other Telegram messages, a network failure after remote acceptance can cause a duplicate delivery. Long reports are split into multiple messages. Reports are independent of DOWN/UP notification switches but respect the main Telegram enabled setting.
+Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DAILY_REPORT_ENABLED=false` to disable or `DAILY_REPORT_TIME=HH:MM` to change the schedule. The report uses stored data only, includes domains expiring within 30 days (including overdue and unknown dates), SSL expiry, monitoring statistics and hosting deadlines with separate provider summaries. If the service starts after the scheduled time, today's report is queued once; previous days are not backfilled. The durable queue retries failed delivery. As with other Telegram messages, a network failure after remote acceptance can cause a duplicate delivery. Long reports are split into multiple messages. Reports are independent of DOWN/UP notification switches but respect the main Telegram enabled setting.
 
 ## Advanced monitoring (v0.9.3)
 
@@ -248,7 +248,7 @@ Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DA
 - Upgrading from v0.9.1/v0.9.2 creates additive SQLite tables automatically. Preserve the existing database, keys and environment. The first daily report may be queued immediately after startup if today's scheduled time has passed. Test on a database copy and keep a verified offline backup before deployment.
 - CI artifacts now include a SHA-256 checksum for the actual executable. Use that checksum (not the ZIP digest) with the update script.
 
-## Hosting monitoring (v0.9.6 Beta)
+## Hosting monitoring (v0.9.7 Beta)
 
 Open the dedicated Hosting (Хостинги) page at `/hosting`. Create an account and its services independently of website monitors. Search accounts, services or linked sites, filter by provider or status, and sort by provider, name, nearest known deadline, balance or counts. Summary statistics remain global. Each profile provides service management, manual dates, site bindings and supported API controls. Monitor cards retain hosting information, DNS suggestions, link/unlink controls and a shortcut to the profile. Accounts and services cannot be deleted while sites are linked. Confirm deletion explicitly. Multiple sites may share a service; separate customer accounts remain separate even with the same provider. DNS suggestions are advisory, not proof of hosting ownership. Enter an optional manual paid-until date; clearing it removes the date for all sites linked to that service.
 
@@ -258,7 +258,7 @@ Telegram alerts use thresholds 30, 14, 7, 1 and 0 days, with durable deduplicati
 
 API passwords are encrypted with AES-256-GCM using a separate 32-byte `hosting.key` in DATA_DIR and account-specific authenticated data. Never share or commit keys, passwords or database backups. Use HTTPS for the admin panel. The backup script copies the SQLite snapshot and available timestamped session, Telegram and hosting keys. Restore matching files under their original names while the service is stopped, with service ownership and private permissions. If a hosting key is missing while stored credentials exist, the API runner is disabled; restore the matching key. Do not overwrite or regenerate it. Keep an offline backup before migration. Hosting tables are additive; validate migration and restoration on a database copy before deploying.
 
-Limitations: automatic monitoring supports Beget and SpaceWeb shared hosting; other providers and service types use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting dashboard is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
+Limitations: automatic monitoring supports Beget and SpaceWeb shared hosting and experimental REG.RU ISPmanager shared hosting; other providers and service types use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting dashboard is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
 
 ### SpaceWeb (v0.9.6 Beta)
 
@@ -282,3 +282,28 @@ The earlier SpaceWeb migration adds `hosting_spaceweb_details` without removing 
 - Test migration and restore on a database copy; verify executable SHA-256 and matching backup keys before upgrading a production instance.
 
 CI also supplies separate `site-observatory-apikey-<os>-<arch>` archives with their own SHA256SUMS. On Linux, run the verified utility as the service user against the configured DATA_DIR, not the default relative directory. Stop the service before key provisioning and restart afterward. Never publish keys or tokens.
+
+### REG.RU (v0.9.7 Beta — experimental)
+
+1. In your REG.RU account API settings, configure a separate alternative API password and authorize the public outbound IP address of the machine running Site Observatory (not necessarily your browser's IP). Do not use the main account password or allow all IP addresses. A VPN or a move to a VDS may change the outbound IP.
+2. In **Хостинги**, create a REG.RU account profile with its login. Open **Управление REG.RU API**, enter the alternative password, and select **Проверить и подключить**. No linked monitor or paid hosting service is required to verify access.
+3. Review the saved balance and list of ISPmanager hosting services. A successful empty list and zero balance are valid, not evidence of an expired service.
+4. To associate a local shared hosting service with a provider service, open **Соответствие услуги REG.RU**, choose its remote ID, and save. Mappings are explicit, unique per remote service within an account, and restricted to a fresh successful snapshot. Website monitors remain linked to local services. Manual dates are independent of API dates.
+5. Use **Обновить данные** to refresh manually. Automatic refresh checks the queue every minute and attempts synchronization per connected account approximately every 24 hours. An error retains the last successful snapshot; data older than 36 hours or marked with a synchronization error do not generate new API expiry alerts.
+6. Disconnecting API removes the saved encrypted password and provider snapshot, but preserves local services, manual dates, monitor bindings and remote-ID mappings. A missing remote service does not delete the mapping. Remove mappings and disconnect API before changing provider or login.
+
+The client uses HTTPS POST against REG.API 2.0, restricted to `user/get_balance` and `service/get_list`. It stores the `prepay` balance and currency separately from individual service expiration dates. Only `srv_hosting_ispmgr` services are imported into the provider snapshot. Domains, SSL certificates, other service types, purchases and renewals are excluded. API password storage uses the existing AES-256-GCM vault and `hosting.key`. Preserve the key with the database; never include actual credentials in logs, screenshots or commits.
+
+Telegram expiry alerts use thresholds 30, 14, 7, 1 and 0 days per account and remote service ID, including unlinked remote services, with persistent deduplication per expiry date. The daily report includes REG.RU account counts, individual service expiry buckets and synchronization problems. Manual reminders remain independent and may overlap with API reminders. Unknown or stale API dates do not trigger expiry alerts. The balance is informational; zero does not trigger an expiry alert.
+
+**Validation boundary:** standalone live requests verified authentication, zero balance (`RUR`, `prepay: "0.00"`) and an empty service list. Nonempty service responses and date formats are exercised with synthetic fixtures, not a live paid hosting account. Provider response variations, service listing completeness, real service expiration semantics and integrated live UI behavior still require smoke tests. Do not rely on this experimental integration as the sole renewal reminder.
+
+**Migration:** adds `hosting_regru_details`, `hosting_regru_services` and `hosting_regru_links` without replacing existing hosting tables. Test against a database copy and keep matching backup keys before upgrading.
+
+### v0.9.7 release checklist
+
+- Run `go vet ./...`, `go test -race ./...`, and CI cross-builds.
+- On a local instance, connect the authorized REG.RU test account; verify zero balance, empty service list, no false expiry warnings, manual refresh and restart persistence.
+- Exercise nonempty snapshots, mapping ownership, disappearing services, stale data and disconnected accounts with automated tests.
+- Verify Beget, SpaceWeb, manual hosting services, profile controls and the animated brand indicator are unaffected.
+- Check Telegram outbox and daily report using a separate test destination. Verify backup/restore and a live active REG.RU hosting account before relying on automatic deadlines in production.
