@@ -59,6 +59,20 @@ func (d *DB) MigrateHosting() error {
  account_status TEXT NOT NULL,
  block_date TEXT NOT NULL
  );
+ CREATE TABLE IF NOT EXISTS hosting_regru_details (
+ account_id INTEGER PRIMARY KEY REFERENCES hosting_billing(account_id) ON DELETE CASCADE,
+ currency TEXT NOT NULL
+ );
+ CREATE TABLE IF NOT EXISTS hosting_regru_services (
+ account_id INTEGER NOT NULL REFERENCES hosting_regru_details(account_id) ON DELETE CASCADE,
+ remote_id TEXT NOT NULL,
+ domain TEXT NOT NULL,
+ service_type TEXT NOT NULL,
+ subtype TEXT NOT NULL,
+ state TEXT NOT NULL,
+ expiration_date TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY(account_id,remote_id)
+ );
  `)
 	return err
 }
