@@ -135,7 +135,8 @@ func (d *DB) UpdateMonitor(id int64, name, url string, interval, timeout int, en
 	_,e=tx.Exec(`UPDATE monitors SET name=?,url=?,interval_sec=?,timeout_sec=?,enabled=?,status='UNKNOWN',failures=0,successes=0 WHERE id=?`, name, url, interval, timeout, enabled, id);if e!=nil{return e}
 	if _,e=tx.Exec(`INSERT INTO observation_epochs(monitor_id,revision) VALUES(?,2) ON CONFLICT(monitor_id) DO UPDATE SET revision=revision+1`,id);e!=nil{return e}
 	if len(thresholds)>0 { threshold,e:=slowThreshold(thresholds);if e!=nil{return e};if e=setSlowThreshold(tx,id,threshold);e!=nil{return e} } else {if _,e=tx.Exec(`UPDATE slow_monitoring SET active=0,slow_count=0,fast_count=0 WHERE monitor_id=?`,id);e!=nil{return e}}
-	return tx.Commit()
+	if _,e=tx.Exec(`DELETE FROM critical_slow_monitoring WHERE monitor_id=?`,id);e!=nil{return e}
+ return tx.Commit()
 }
 func (d *DB) DeleteMonitor(id int64) error {
 	_, e := d.Exec(`DELETE FROM monitors WHERE id=?`, id)
@@ -243,7 +244,7 @@ func (d *DB) Record(ctx context.Context, id int64, c Check) error {
 	if c.Success && previousFailures>0 && previousFailures<3 && status=="UP" {
 		if e=recordTransient(ctx,tx,id,previousFailures,c.CheckedAt);e!=nil{return e}
 	}
-	if e=recordSlow(ctx,tx,id,name,targetURL,next,c);e!=nil{return e}
+	if e=recordSlow(ctx,tx,id,name,targetURL,next,c,checkID);e!=nil{return e}
 	return tx.Commit()
 }
 func (d *DB) Prune(ctx context.Context) error {

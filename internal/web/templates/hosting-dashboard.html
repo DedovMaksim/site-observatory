@@ -41,13 +41,13 @@
 <button class="primary" type="submit">Применить</button><a href="/hosting">Сбросить</a>
 </form>
 <div class="tablewrap hosting-summary-scroll" tabindex="0" role="region" aria-label="Сводная таблица хостингов"><table class="hosting-summary-table">
-<thead><tr><th>Провайдер</th><th>Аккаунт</th><th>Услуги</th><th>Сайты</th><th>Баланс</th><th>Оплата до (вручную)</th><th>Блокировка (API)</th><th>Дней (API)</th><th>API</th><th>Внимание</th></tr></thead>
+<thead><tr><th>Провайдер</th><th>Аккаунт</th><th>Услуги</th><th>Сайты</th><th>Баланс</th><th>Оплата до (вручную)</th><th>Срок (API)</th><th>Дней (API)</th><th>API</th><th>Внимание</th></tr></thead>
 <tbody>{{range .HostingSummary}}<tr>
 <td>{{hostingProvider .Account.Provider}}</td><td><a href="#hosting-account-{{.Account.ID}}">{{.Account.Name}}</a></td><td>{{.Services}}</td><td>{{.Sites}}</td>
-<td>{{if .Billing.Connected}}{{printf "%.2f" .Billing.Balance}} ₽{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if .Billing.Connected}}{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
 <td>{{if .ManualDate}}{{hostingDate .ManualDate}}<small><span class="domain-status {{hostingDaysClass .ManualDays}}">{{hostingDaysLabel .ManualDays}}</span></small>{{else}}<span class="muted">—</span>{{end}}</td>
-<td>{{if .BlockDate}}{{hostingDate .BlockDate}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
-<td>{{if .Billing.Connected}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн.</span><small>Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}{{else if .BlockDate}}{{hostingDate .BlockDate}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if .Billing.Connected}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн.</span><small>Неактуально</small>{{end}}{{else}}—{{end}}</td>
 <td><span class="domain-status {{hostingAPIClass .APIState}}">{{.APIState}}</span>{{if .Billing.Connected}}<small>{{hostingTimestamp .Billing.CheckedAt}}</small>{{end}}</td>
 <td><span class="domain-status {{.AttentionClass}}">{{.AttentionLabel}}</span></td>
 </tr>{{else}}<tr><td colspan="10" class="empty">{{if .HostingAccounts}}Нет подходящих аккаунтов{{else}}Нет аккаунтов{{end}}</td></tr>{{end}}</tbody></table></div>
@@ -74,14 +74,15 @@
 <dl class="diagnostic-facts">
 <dt>Ближайшая ручная дата оплаты</dt><dd>{{if .ManualDate}}{{hostingDate .ManualDate}} · <span class="domain-status {{hostingDaysClass .ManualDays}}">{{hostingDaysLabel .ManualDays}}</span>{{else}}Не указана{{end}}</dd>
 {{if .Billing.Connected}}
-<dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd>
+<dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}</dd>
 {{if .Billing.Plan}}<dt>Тариф</dt><dd>{{.Billing.Plan}}</dd>{{end}}
 {{if eq .Account.Provider "spaceweb"}}
 <dt>Бонусный баланс</dt><dd>{{hostingMoney .SpaceWeb.BonusBalance}}</dd>
 <dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd>
 <dt>Прогноз блокировки</dt><dd>{{hostingDate .BlockDate}}</dd>
 {{end}}
-<dt>Дней до блокировки на момент проверки</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
+{{if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>Дней до блокировки на момент проверки</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
+{{end}}
 {{else}}<dt>Финансовые данные API</dt><dd>Нет данных</dd>{{end}}
 </dl>
 </section>
@@ -97,12 +98,12 @@
 <summary>Редактировать профиль</summary>
 <form method="post" action="/hosting/accounts/{{.Account.ID}}/edit" class="hosting-form">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
-{{if .Billing.Connected}}
+{{if or .Billing.Connected .RegruHasLinks}}
 <label>Провайдер <input value="{{hostingProvider .Account.Provider}}" readonly></label>
 <input type="hidden" name="provider" value="{{.Account.Provider}}">
 <label>Название аккаунта <input name="account" value="{{.Account.Name}}" maxlength="150" required></label>
 <label>Логин <input name="login" value="{{.Account.Login}}" readonly></label>
-<p class="muted">API подключён. Для изменения провайдера или логина сначала отключите API. Изменение названия не влияет на подключение.</p>
+<p class="muted">Для изменения провайдера или логина отключите API и удалите соответствия REG.RU (если есть). Название можно изменить независимо.</p>
 {{else}}
 <label>Провайдер <select name="provider" data-hosting-provider required>
 <option value="beget" {{if eq .Account.Provider "beget"}}selected{{end}}>Beget</option>
@@ -184,6 +185,41 @@
 {{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
 </details>
 {{end}}
+{{if eq .Account.Provider "reg.ru"}}
+<details class="monitor-details hosting-details">
+<summary>Управление REG.RU API{{if .Billing.Connected}} — подключён{{end}}</summary>
+<p class="muted">Экспериментальная интеграция. В настройках API REG.RU задайте альтернативный пароль и разрешите внешний IP сервера Site Observatory. Используйте HTTPS или локальный интерфейс. Покупки и продление услуг не выполняются.</p>
+{{if $.HostingAPIAvailable}}
+{{if .Account.Login}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/regru">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Альтернативный API-пароль REG.RU <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label>
+<p class="muted">Логин берётся из профиля. Пароль проверяется и хранится в зашифрованном виде.</p>
+<button class="primary" type="submit" name="action" value="connect">{{if .Billing.Connected}}Проверить и заменить пароль{{else}}Проверить и подключить{{end}}</button>
+</form>
+{{else}}<p class="muted">Укажите логин REG.RU в настройках профиля.</p>{{end}}
+{{if .Billing.Connected}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/regru">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button type="submit" name="action" value="refresh">Обновить данные</button>
+</form>
+<form class="hosting-delete-form" method="post" action="/hosting/accounts/{{.Account.ID}}/regru">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="muted">Удаляет только локальные реквизиты и снимок API. Ручные услуги и связи сохраняются.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю отключение API.</label>
+<button class="danger" type="submit" name="action" value="disconnect">Отключить API</button>
+</form>
+{{end}}
+{{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
+</details>
+{{if .Billing.Connected}}
+<h3>Услуги REG.RU по API</h3>
+{{if ne .APIState "Подключён"}}<p class="muted">Последний успешный снимок, данные неактуальны.</p>{{end}}
+<div class="tablewrap"><table><thead><tr><th>ID</th><th>Домен</th><th>Тариф</th><th>Статус API</th><th>Окончание</th></tr></thead><tbody>
+{{range .Regru.Services}}<tr><td>{{.RemoteID}}</td><td>{{.Domain}}</td><td>{{.Subtype}}</td><td>{{.State}}</td><td>{{hostingDate .ExpirationDate}}</td></tr>{{else}}<tr><td colspan="5" class="empty">Нет услуг хостинга REG.RU</td></tr>{{end}}
+</tbody></table></div>
+{{end}}
+{{end}}
 <h3>Услуги и связанные сайты</h3>
 <details class="monitor-details hosting-details">
 <summary>+ Добавить услугу</summary>
@@ -206,13 +242,33 @@
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="service_id" value="{{.ID}}">
 <label>Название услуги <input name="service" value="{{.Name}}" maxlength="150" required></label>
-<label>Тип услуги <select name="kind"><option value="shared" {{if eq .Kind "shared"}}selected{{end}}>Виртуальный хостинг</option><option value="vps" {{if eq .Kind "vps"}}selected{{end}}>VPS / VDS</option><option value="dedicated" {{if eq .Kind "dedicated"}}selected{{end}}>Выделенный сервер</option><option value="other" {{if eq .Kind "other"}}selected{{end}}>Другая услуга</option></select></label>
+{{if .RegruLink.RemoteID}}<label>Тип услуги <input value="Виртуальный хостинг" readonly></label><input type="hidden" name="kind" value="shared"><p class="muted">Для изменения типа удалите соответствие REG.RU.</p>{{else}}<label>Тип услуги <select name="kind"><option value="shared" {{if eq .Kind "shared"}}selected{{end}}>Виртуальный хостинг</option><option value="vps" {{if eq .Kind "vps"}}selected{{end}}>VPS / VDS</option><option value="dedicated" {{if eq .Kind "dedicated"}}selected{{end}}>Выделенный сервер</option><option value="other" {{if eq .Kind "other"}}selected{{end}}>Другая услуга</option></select></label>{{end}}
 <label>Ручная дата оплаты <input type="date" name="expiry" value="{{.ManualExpiry}}"></label>
 <p class="muted">Очистите дату и сохраните, чтобы убрать ручной срок оплаты.</p>
 <button class="primary" type="submit">Сохранить услугу</button>
 </form>
 </details>
 {{$service := .}}
+{{if and (eq $profile.Account.Provider "reg.ru") (eq .Kind "shared")}}
+<details class="monitor-details hosting-details" {{if .RegruLink.RemoteID}}open{{end}}>
+<summary>Соответствие услуги REG.RU{{if .RegruLink.RemoteID}} — ID {{.RegruLink.RemoteID}}{{end}}</summary>
+{{if .RegruLink.RemoteID}}
+<p>Срок по API: {{if .RegruLink.Found}}{{hostingDate .RegruLink.Remote.ExpirationDate}}{{else}}—{{end}} {{if eq .RegruState "Актуальный срок"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">{{.RegruState}}</span>{{end}}</p>
+<form method="post" class="hosting-form" action="/hosting/accounts/{{.AccountID}}/regru-link">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}">
+<button type="submit" class="danger" name="action" value="unlink">Удалить соответствие</button>
+</form>
+{{else}}<p class="muted">Соответствие не задано. Используется ручная дата.</p>{{end}}
+{{if .RegruOptions}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/regru-link">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}">
+<label>Услуга REG.RU <select name="remote_id" required><option value="">Выберите услугу</option>{{range .RegruOptions}}<option value="{{.RemoteID}}" {{if eq .RemoteID $service.RegruLink.RemoteID}}selected{{end}}>ID {{.RemoteID}} · {{.Domain}} · {{.Subtype}} · {{hostingDate .ExpirationDate}}</option>{{end}}</select></label>
+<p class="muted">Ручная дата и привязки сайтов не изменяются.</p>
+<button type="submit" class="primary" name="action" value="link">Сохранить соответствие</button>
+</form>
+{{else}}<p class="muted">Нет доступных услуг в актуальном снимке REG.RU. Проверьте подключение и обновите данные.</p>{{end}}
+</details>
+{{end}}
 {{if and $.HostingAPIAvailable $profile.Billing.Connected (eq .Kind "shared") (or (eq $profile.Account.Provider "beget") (eq $profile.Account.Provider "spaceweb"))}}
 <form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/matches"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}"><p class="muted">Поиск существующих мониторов по {{if eq $profile.Account.Provider "spaceweb"}}техническим доменам SpaceWeb{{else}}доменам Beget{{end}}. Привязка только после подтверждения.</p><button type="submit">Найти сайты через API</button></form>
 {{end}}

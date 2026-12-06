@@ -45,6 +45,10 @@ type hostingProfileService struct {
  KindLabel string
  Sites []hostingProfileSite
  AvailableSites []hostingProfileSite
+ RegruLink storage.RegruLink
+ RegruOptions []storage.RegruService
+ RegruDays int
+ RegruState string
 }
 
 func hostingKindName(kind string) string {
@@ -67,6 +71,10 @@ type hostingSummary struct {
  Attention bool
  ProfileServices []hostingProfileService
  SpaceWeb storage.SpaceWebBilling
+ Regru storage.RegruBilling
+ RegruDeadline string
+ RegruDays int
+ RegruHasLinks bool
 }
 
 func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +88,7 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
  if err != nil { loc = time.UTC }
  now := time.Now().In(loc)
  v := view{Title:"Хостинги", HostingAccounts:accounts, HostingServiceCount:len(services),HostingAPIAvailable:s.Hosting!=nil}
+ if r.URL.Query().Get("api_error")=="regru"{v.HostingError="Не удалось выполнить операцию REG.RU API. Проверьте логин, альтернативный пароль и разрешённый IP. Последние успешные данные сохранены."}
  if r.URL.Query().Get("api_error")=="spaceweb"{v.HostingError="Не удалось выполнить операцию SpaceWeb API. Проверьте реквизиты и доступность API. Ручные сроки не изменены."}
  if r.URL.Query().Get("api_error")=="beget"{v.HostingError="Не удалось выполнить операцию Beget API. Проверьте реквизиты и доступность API."}
  if r.URL.Query().Get("delete_blocked")!="" {v.HostingError="Удаление заблокировано: сначала отвяжите все связанные мониторы."}
@@ -120,6 +129,13 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    sw, err = s.DB.SpaceWebBilling(a.ID)
    row.Billing, row.BlockDate = sw.HostingBilling, sw.BlockDate
    row.SpaceWeb = sw
+  } else if a.Provider == "reg.ru" {
+   row.Regru,err=s.DB.RegruBilling(a.ID)
+   row.Billing=row.Regru.HostingBilling
+   for _,remote:=range row.Regru.Services{
+    if remote.ExpirationDate!=""&&(row.RegruDeadline==""||remote.ExpirationDate<row.RegruDeadline){row.RegruDeadline=remote.ExpirationDate}
+   }
+   if row.RegruDeadline!=""{deadline:=storage.HostingService{ManualExpiry:row.RegruDeadline};deadline.Calculate(now);row.RegruDays=deadline.DaysLeft}
   } else if a.Provider == "beget" {
    row.Billing, err = s.DB.HostingBilling(a.ID)
   } else { err = nil }
@@ -132,8 +148,13 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    case parseErr != nil || checked.After(now) || now.Sub(checked)>36*time.Hour: row.APIState = "Данные устарели"; row.Attention = true
    default:
     row.APIState = "Подключён"
-    if row.Billing.Days <= 30 { row.Attention = true }
+    if a.Provider=="reg.ru"{if row.RegruDeadline!=""&&row.RegruDays<=30{row.Attention=true}}else if row.Billing.Days <= 30 { row.Attention = true }
    }
+  }
+  if a.Provider=="reg.ru" {
+   links,linkErr:=s.DB.RegruLinks(a.ID)
+   if linkErr!=nil{http.Error(w,"Не удалось загрузить соответствия REG.RU",500);return}
+   applyRegruLinks(&row,links,now)
   }
   if row.Attention { v.HostingAttentionCount++ }
   v.HostingSummary = append(v.HostingSummary,row)
@@ -172,7 +193,7 @@ func (s *Server) hostingAccountEdit(w http.ResponseWriter, r *http.Request) {
  err = s.DB.UpdateHostingAccount(storage.HostingAccount{ID:aid,Provider:provider,Name:name,Login:login})
  switch {
  case errors.Is(err,sql.ErrNoRows): http.NotFound(w,r)
- case errors.Is(err,storage.ErrHostingIdentityLocked): http.Error(w,"Сначала отключите API, чтобы изменить провайдера или логин. Название можно изменить без отключения.",http.StatusConflict)
+ case errors.Is(err,storage.ErrHostingIdentityLocked): http.Error(w,"Сначала отключите API и удалите соответствия REG.RU, чтобы изменить провайдера или логин. Название можно изменить без отключения.",http.StatusConflict)
  case err != nil: http.Error(w,"Не удалось обновить аккаунт хостинга",500)
  default: http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),http.StatusSeeOther)
  }
@@ -343,8 +364,10 @@ func readHostingFilter(r *http.Request,accounts []storage.HostingAccount) hostin
 
 func hostingNearestDays(row hostingSummary)(int,bool){
  days,known:=row.ManualDays,row.ManualDate!=""
- if row.Billing.Connected&&row.APIState=="Подключён"&&(!known||row.Billing.Days<days){
-  days,known=row.Billing.Days,true
+ if row.Billing.Connected&&row.APIState=="Подключён"{
+  apiDays,apiKnown:=row.Billing.Days,true
+  if row.Account.Provider=="reg.ru"{apiDays,apiKnown=row.RegruDays,row.RegruDeadline!=""}
+  if apiKnown&&(!known||apiDays<days){days,known=apiDays,true}
  }
  return days,known
 }
@@ -395,8 +418,8 @@ func sortHostingSummary(rows []hostingSummary,order string){
    if ak!=bk{return ak}
    if ak&&ad!=bd{return ad<bd}
   case "balance":
-   ak:=a.Billing.Connected&&a.APIState=="Подключён"
-   bk:=b.Billing.Connected&&b.APIState=="Подключён"
+   ak:=a.Billing.Connected&&a.APIState=="Подключён"&&(a.Account.Provider!="reg.ru"||a.Regru.Currency=="RUR"||a.Regru.Currency=="RUB")
+   bk:=b.Billing.Connected&&b.APIState=="Подключён"&&(b.Account.Provider!="reg.ru"||b.Regru.Currency=="RUR"||b.Regru.Currency=="RUB")
    if ak!=bk{return ak}
    if ak&&a.Billing.Balance!=b.Billing.Balance{return a.Billing.Balance<b.Billing.Balance}
   case "sites":
@@ -456,4 +479,92 @@ func hostingTimestamp(value string)string{
  loc,err:=time.LoadLocation(zone)
  if err!=nil{loc=time.UTC}
  return t.In(loc).Format("02.01.2006 15:04 MST")
+}
+
+func (s *Server) hostingRegruAPI(w http.ResponseWriter,r *http.Request){
+ aid,err:=id(r)
+ if err!=nil||aid<=0{http.NotFound(w,r);return}
+ if s.Hosting==nil{http.Error(w,"Интеграция недоступна",503);return}
+ a,err:=s.DB.HostingAccountByID(aid)
+ if errors.Is(err,sql.ErrNoRows){http.NotFound(w,r);return}
+ if err!=nil{http.Error(w,"Не удалось загрузить аккаунт",500);return}
+ if a.Provider!="reg.ru"{http.NotFound(w,r);return}
+ switch r.PostForm.Get("action"){
+ case "connect":
+  password:=r.PostForm.Get("api_password")
+  if a.Login==""||password==""||len(password)>1024{http.Error(w,"Нужен логин и альтернативный API-пароль REG.RU.",400);return}
+  err=s.Hosting.ConnectRegru(r.Context(),a,password)
+ case "refresh":err=s.Hosting.RefreshRegru(r.Context(),aid)
+ case "disconnect":
+  if r.PostForm.Get("confirm")!="yes"{http.Error(w,"Подтвердите отключение API.",400);return}
+  err=s.Hosting.DisconnectRegru(a)
+ default:http.Error(w,"Неизвестное действие",400);return
+ }
+ if err!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=regru#hosting-account-%d",aid),303);return}
+ http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
+}
+func(row hostingSummary) CurrencyLabel()string{
+ if row.Account.Provider=="reg.ru"&&row.Regru.Currency!="RUR"&&row.Regru.Currency!="RUB"{return row.Regru.Currency}
+ return "₽"
+}
+
+func applyRegruLinks(row *hostingSummary,links []storage.RegruLink,now time.Time){
+ row.RegruHasLinks=len(links)>0
+ byService:=map[int64]storage.RegruLink{}
+ used:=map[string]int64{}
+ // Use one coherent billing snapshot when rendering deadlines.
+ remotes:=map[string]storage.RegruService{}
+ for _,remote:=range row.Regru.Services{remotes[remote.RemoteID]=remote}
+ for _,link:=range links{
+  link.Remote,link.Found=remotes[link.RemoteID]
+  byService[link.ServiceID]=link
+  used[link.RemoteID]=link.ServiceID
+ }
+ for i:=range row.ProfileServices{
+  svc:=&row.ProfileServices[i]
+  svc.RegruLink=byService[svc.ID]
+  svc.RegruOptions=nil
+  svc.RegruState=""
+  svc.RegruDays=0
+  if svc.Kind!="shared"{continue}
+  if svc.RegruLink.RemoteID!=""{
+   switch{
+   case !row.Billing.Connected:svc.RegruState="API отключён"
+   case row.APIState!="Подключён":svc.RegruState="Данные неактуальны"
+   case !svc.RegruLink.Found:svc.RegruState="Услуга отсутствует в API";row.Attention=true
+   case svc.RegruLink.Remote.ExpirationDate=="":svc.RegruState="Срок неизвестен"
+   default:
+    deadline:=storage.HostingService{ManualExpiry:svc.RegruLink.Remote.ExpirationDate}
+    deadline.Calculate(now)
+    svc.RegruDays=deadline.DaysLeft
+    svc.RegruState="Актуальный срок"
+   }
+  }
+  if row.Billing.Connected&&row.APIState=="Подключён"{
+   for _,remote:=range row.Regru.Services{
+    if owner:=used[remote.RemoteID];owner==0||owner==svc.ID{svc.RegruOptions=append(svc.RegruOptions,remote)}
+   }
+  }
+ }
+}
+func(s *Server) hostingRegruLink(w http.ResponseWriter,r *http.Request){
+ aid,e:=id(r)
+ sid,e2:=strconv.ParseInt(r.PostForm.Get("service_id"),10,64)
+ if e!=nil||e2!=nil||aid<=0||sid<=0{http.Error(w,"Некорректная услуга",400);return}
+ switch r.PostForm.Get("action"){
+ case "link":
+  remote:=r.PostForm.Get("remote_id")
+  if remote==""||len(remote)>20{http.Error(w,"Выберите услугу REG.RU",400);return}
+  e=s.DB.SetRegruLink(aid,sid,remote,time.Now())
+ case "unlink":
+  e=s.DB.DeleteRegruLink(aid,sid)
+ default:http.Error(w,"Неизвестное действие",400);return
+ }
+ switch{
+ case errors.Is(e,sql.ErrNoRows):http.NotFound(w,r)
+ case errors.Is(e,storage.ErrRegruAlreadyLinked):http.Error(w,"Услуга REG.RU уже связана с другой локальной услугой.",409)
+ case errors.Is(e,storage.ErrRegruSnapshotStale):http.Error(w,"Обновите данные REG.RU перед сопоставлением.",409)
+ case e!=nil:http.Error(w,"Не удалось сохранить соответствие REG.RU",500)
+ default:http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
+ }
 }
