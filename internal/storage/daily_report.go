@@ -108,6 +108,7 @@ func dailyReportLines(ctx context.Context, tx *sql.Tx, now time.Time, publicURL 
 	if len(unavailable)==0 {lines=append(lines,"Нет.")} else {lines=append(lines,unavailable...)}
 	lines=append(lines,"","🟠 Медленные сайты")
 	if len(slowSites)==0 {lines=append(lines,"Нет.")} else {lines=append(lines,slowSites...)}
+	lines,err=appendSlowHistory(ctx,tx,lines,since,until);if err!=nil{return nil,err}
 	rows,err=tx.QueryContext(ctx,`SELECT m.name,m.url,d.tls_expiry FROM diagnostic_results d JOIN monitors m ON m.id=d.monitor_id WHERE m.enabled=1 AND d.tls_expiry<>'' ORDER BY d.tls_expiry,m.name`)
 	if err!=nil{return nil,err}
 	lines=append(lines,"","🔐 SSL-сертификаты: срок до 30 дней")
@@ -160,4 +161,28 @@ func splitDailyReport(lines []string)[]string{
 	}
 	if b.Len()>0{parts=append(parts,strings.TrimSpace(b.String()))}
 	return parts
+}
+
+ // Use the threshold recorded at check time, not the current configuration.
+ // Old checks without samples cannot be classified retrospectively.
+func appendSlowHistory(ctx context.Context,tx *sql.Tx,lines []string,since,until string)([]string,error){
+ rows,e:=tx.QueryContext(ctx,`SELECT m.name,m.url,COUNT(*),MAX(c.latency_ms),MIN(s.threshold_ms),MAX(s.threshold_ms),MAX(s.critical_confirmed)
+ FROM slow_check_samples s JOIN checks c ON c.id=s.check_id JOIN monitors m ON m.id=c.monitor_id
+ WHERE c.checked_at>=? AND c.checked_at<=? GROUP BY m.id ORDER BY MAX(s.critical_confirmed) DESC,MAX(c.latency_ms) DESC,m.id`,since,until)
+ if e!=nil{return nil,e};defer rows.Close()
+ var details []string
+ critical:=0
+ for rows.Next(){
+  var name,url string;var count,peak,lo,hi,confirmed int
+  if e=rows.Scan(&name,&url,&count,&peak,&lo,&hi,&confirmed);e!=nil{return nil,e}
+  if confirmed==1{critical++}
+  threshold:=fmt.Sprintf("%d",lo)
+  if lo!=hi{threshold=fmt.Sprintf("%d–%d",lo,hi)}
+  mark:="•";if confirmed==1{mark="🟠"}
+  details=append(details,fmt.Sprintf("%s %s (%s) — максимум %d мс; порог %s мс; медленных проверок: %d",mark,name,url,peak,threshold,count))
+ }
+ if e=rows.Err();e!=nil{return nil,e}
+ lines=append(lines,"","⏱ Скорость ответа за 24 часа",fmt.Sprintf("Сайтов с превышением порога: %d",len(details)),fmt.Sprintf("Сайтов с подтверждённым критическим замедлением: %d",critical))
+ if len(details)==0{lines=append(lines,"Нет зарегистрированных превышений.")}else{lines=append(lines,details...)}
+ return lines,nil
 }
