@@ -11,12 +11,16 @@ import (
  "example.com/site-observatory/internal/storage"
 )
 
+type regruClient interface {
+ Account(context.Context,string,string)(hosting.RegruInfo,error)
+}
+
 type Runner struct {
  db *storage.DB
  vault *hosting.Vault
  api *hosting.Beget
  spaceweb *hosting.SpaceWeb
- regru *hosting.Regru
+ regru regruClient
  mu sync.Mutex
 }
 func New(db *storage.DB,dir string)(*Runner,error){
@@ -55,6 +59,7 @@ func(r *Runner) Run(ctx context.Context){
   if e==nil{for _,id:=range ids{if ctx.Err()!=nil{return};_ = r.Refresh(ctx,id)}}
   sw,e:=r.db.DueSpaceWebAccounts(time.Now())
   if e==nil{for _,id:=range sw{if ctx.Err()!=nil{return};_ = r.RefreshSpaceWeb(ctx,id)}}
+  r.refreshDueRegru(ctx,time.Now())
   select{case <-ctx.Done():return;case <-ticker.C:}
  }
 }
@@ -135,14 +140,36 @@ func(r *Runner) ConnectRegru(ctx context.Context,a storage.HostingAccount,passwo
 }
 func(r *Runner) RefreshRegru(ctx context.Context,id int64)error{
  r.mu.Lock();defer r.mu.Unlock()
+ return r.refreshRegruLocked(ctx,id)
+}
+func(r *Runner) refreshRegruLocked(ctx context.Context,id int64)error{
+ if e:=ctx.Err();e!=nil{return e}
  c,e:=r.db.RegruCredential(id);if e!=nil{return e}
  pass,e:=r.vault.Unseal(id,c.Ciphertext)
  if e!=nil{_ = r.db.SaveRegruRefresh(c,storage.RegruBilling{},time.Now(),true);return e}
  info,e:=r.regru.Account(ctx,c.Login,pass)
+ if ctx.Err()!=nil{return ctx.Err()}
  if e!=nil{_ = r.db.SaveRegruRefresh(c,storage.RegruBilling{},time.Now(),true);return e}
- return r.db.SaveRegruRefresh(c,regruSnapshot(info),time.Now(),false)
+ e=r.db.SaveRegruRefresh(c,regruSnapshot(info),time.Now(),false)
+ if e!=nil{_ = r.db.SaveRegruRefresh(c,storage.RegruBilling{},time.Now(),true)}
+ return e
 }
 func(r *Runner) DisconnectRegru(a storage.HostingAccount)error{
  r.mu.Lock();defer r.mu.Unlock()
  return r.db.DisconnectVerifiedRegru(a)
+}
+
+ // Recheck the due list after taking the shared mutex so a simultaneous
+ // manual refresh or credential replacement does not cause a duplicate call.
+func(r *Runner) refreshDueRegru(ctx context.Context,now time.Time){
+ if ctx.Err()!=nil{return}
+ ids,e:=r.db.DueRegruAccounts(now);if e!=nil{return}
+ for _,id:=range ids{
+  if ctx.Err()!=nil{return}
+  r.mu.Lock()
+  var due int
+  e=r.db.QueryRow("SELECT COUNT(*) FROM hosting_billing b JOIN hosting_accounts a ON a.id=b.account_id JOIN hosting_regru_details x ON x.account_id=b.account_id WHERE a.provider='reg.ru' AND b.account_id=? AND b.attempted_at<=?",id,now.UTC().Add(-24*time.Hour).Format(time.RFC3339)).Scan(&due)
+  if e==nil&&due==1&&ctx.Err()==nil{_ = r.refreshRegruLocked(ctx,id)}
+  r.mu.Unlock()
+ }
 }
