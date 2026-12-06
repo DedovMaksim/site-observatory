@@ -1,6 +1,7 @@
 package web
 
 import (
+ "time"
 	"html/template"
  "example.com/site-observatory/internal/storage"
  "example.com/site-observatory/internal/hostingwatch"
