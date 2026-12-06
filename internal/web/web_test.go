@@ -96,6 +96,7 @@ func TestHostingRoutesAndAuthentication(t *testing.T){
   {"POST","/hosting/accounts/1/beget","POST /hosting/accounts/{id}/beget"},
   {"POST","/hosting/accounts/1/spaceweb","POST /hosting/accounts/{id}/spaceweb"},
   {"POST","/hosting/accounts/1/regru","POST /hosting/accounts/{id}/regru"},
+  {"POST","/hosting/accounts/1/regru-link","POST /hosting/accounts/{id}/regru-link"},
   {"POST","/hosting/accounts/1/matches","POST /hosting/accounts/{id}/matches"},
  }{
   req:=httptest.NewRequest(tc.method,tc.path,nil)
@@ -197,4 +198,20 @@ func TestRegruDashboardEmptyAccount(t *testing.T){
  if days,known:=hostingNearestDays(row);!known||days!=4{t.Fatal("REG.RU deadline not selected")}
  row.APIState="Данные устарели"
  if _,known:=hostingNearestDays(row);known{t.Fatal("stale REG.RU deadline accepted")}
+}
+
+func TestRegruLinkDisplay(t *testing.T){
+ remote:=storage.RegruService{RemoteID:"123",Domain:"example.com",ExpirationDate:"2027-01-15"}
+ row:=hostingSummary{Account:storage.HostingAccount{ID:1,Provider:"reg.ru",Name:"Test"},Billing:storage.HostingBilling{Connected:true},APIState:"Подключён",Regru:storage.RegruBilling{Currency:"RUR",Services:[]storage.RegruService{remote}},ProfileServices:[]hostingProfileService{{HostingService:storage.HostingService{ID:5,AccountID:1,Kind:"shared",Name:"Local",ManualExpiry:"2027-02-01",HasDate:true}},{HostingService:storage.HostingService{ID:6,AccountID:1,Kind:"shared",Name:"Other"}}}}
+ links:=[]storage.RegruLink{{ServiceID:5,RemoteID:"123"}}
+ now,_:=time.Parse("2006-01-02","2027-01-10")
+ applyRegruLinks(&row,links,now)
+ if !row.RegruHasLinks||row.ProfileServices[0].RegruDays!=5||row.ProfileServices[0].RegruState!="Актуальный срок"||len(row.ProfileServices[1].RegruOptions)!=0{t.Fatal("incorrect mapping")}
+ tpl,e:=template.New("base").Funcs(pageTemplateFuncs()).ParseFS(assets,"templates/*.html");if e!=nil{t.Fatal(e)}
+ var out bytes.Buffer
+ if e=tpl.ExecuteTemplate(&out,"hosting-dashboard.html",view{HostingSummary:[]hostingSummary{row}});e!=nil{t.Fatal(e)}
+ for _,s:=range []string{"Соответствие услуги REG.RU","15.01.2027","01.02.2027","Удалить соответствие","/hosting/accounts/1/regru-link"}{if !strings.Contains(out.String(),s){t.Errorf("missing %q",s)}}
+ row.Regru.Services=nil
+ applyRegruLinks(&row,links,now)
+ if !row.Attention||row.ProfileServices[0].RegruState!="Услуга отсутствует в API"{t.Fatal("missing service not flagged")}
 }
