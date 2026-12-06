@@ -95,6 +95,7 @@ func TestHostingRoutesAndAuthentication(t *testing.T){
   {"POST","/hosting/accounts/1/bindings","POST /hosting/accounts/{id}/bindings"},
   {"POST","/hosting/accounts/1/beget","POST /hosting/accounts/{id}/beget"},
   {"POST","/hosting/accounts/1/spaceweb","POST /hosting/accounts/{id}/spaceweb"},
+  {"POST","/hosting/accounts/1/regru","POST /hosting/accounts/{id}/regru"},
   {"POST","/hosting/accounts/1/matches","POST /hosting/accounts/{id}/matches"},
  }{
   req:=httptest.NewRequest(tc.method,tc.path,nil)
@@ -181,4 +182,19 @@ func TestHostingDateFormatting(t *testing.T){
  if got:=hostingTimestamp("2026-12-03T09:30:00Z");got!="03.12.2026 09:30 UTC"{t.Fatal(got)}
  t.Setenv("APP_TIMEZONE","Europe/Moscow")
  if got:=hostingTimestamp("2026-12-03T09:30:00Z");!strings.HasPrefix(got,"03.12.2026 12:30"){t.Fatal(got)}
+}
+
+func TestRegruDashboardEmptyAccount(t *testing.T){
+ row:=hostingSummary{Account:storage.HostingAccount{ID:1,Provider:"reg.ru",Name:"Test",Login:"test"},Billing:storage.HostingBilling{Connected:true},Regru:storage.RegruBilling{Currency:"RUR",Services:[]storage.RegruService{}},APIState:"Подключён"}
+ if _,known:=hostingNearestDays(row);known{t.Fatal("empty REG.RU account has a deadline")}
+ if row.AttentionLabel()!="Нет сроков"{t.Fatal(row.AttentionLabel())}
+ tpl,e:=template.New("base").Funcs(pageTemplateFuncs()).ParseFS(assets,"templates/*.html")
+ if e!=nil{t.Fatal(e)}
+ var out bytes.Buffer
+ if e=tpl.ExecuteTemplate(&out,"hosting-dashboard.html",view{HostingSummary:[]hostingSummary{row},HostingAPIAvailable:true});e!=nil{t.Fatal(e)}
+ for _,s:=range []string{"Управление REG.RU API","Нет услуг хостинга REG.RU","0.00 ₽","Нет сроков","/hosting/accounts/1/regru"}{if !strings.Contains(out.String(),s){t.Errorf("missing %q",s)}}
+ row.RegruDeadline="2026-12-10";row.RegruDays=4
+ if days,known:=hostingNearestDays(row);!known||days!=4{t.Fatal("REG.RU deadline not selected")}
+ row.APIState="Данные устарели"
+ if _,known:=hostingNearestDays(row);known{t.Fatal("stale REG.RU deadline accepted")}
 }
