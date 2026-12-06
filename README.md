@@ -248,7 +248,7 @@ Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DA
 - Upgrading from v0.9.1/v0.9.2 creates additive SQLite tables automatically. Preserve the existing database, keys and environment. The first daily report may be queued immediately after startup if today's scheduled time has passed. Test on a database copy and keep a verified offline backup before deployment.
 - CI artifacts now include a SHA-256 checksum for the actual executable. Use that checksum (not the ZIP digest) with the update script.
 
-## Hosting monitoring (v0.9.7 Beta)
+## Hosting monitoring (v0.9.8 Beta)
 
 Open the dedicated Hosting (Хостинги) page at `/hosting`. Create an account and its services independently of website monitors. Search accounts, services or linked sites, filter by provider or status, and sort by provider, name, nearest known deadline, balance or counts. Summary statistics remain global. Each profile provides service management, manual dates, site bindings and supported API controls. Monitor cards retain hosting information, DNS suggestions, link/unlink controls and a shortcut to the profile. Accounts and services cannot be deleted while sites are linked. Confirm deletion explicitly. Multiple sites may share a service; separate customer accounts remain separate even with the same provider. DNS suggestions are advisory, not proof of hosting ownership. Enter an optional manual paid-until date; clearing it removes the date for all sites linked to that service.
 
@@ -259,6 +259,77 @@ Telegram alerts use thresholds 30, 14, 7, 1 and 0 days, with durable deduplicati
 API passwords are encrypted with AES-256-GCM using a separate 32-byte `hosting.key` in DATA_DIR and account-specific authenticated data. Never share or commit keys, passwords or database backups. Use HTTPS for the admin panel. The backup script copies the SQLite snapshot and available timestamped session, Telegram and hosting keys. Restore matching files under their original names while the service is stopped, with service ownership and private permissions. If a hosting key is missing while stored credentials exist, the API runner is disabled; restore the matching key. Do not overwrite or regenerate it. Keep an offline backup before migration. Hosting tables are additive; validate migration and restoration on a database copy before deploying.
 
 Limitations: automatic monitoring supports Beget and SpaceWeb shared hosting and experimental REG.RU ISPmanager shared hosting; other providers and service types use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting dashboard is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
+
+### Quick setup: Beget, SpaceWeb and REG.RU
+
+These instructions apply to shared hosting, not cloud/VPS APIs. Use the trusted HTTPS admin panel (or local loopback for development). Create a separate profile for each provider account. You do not need to configure provider secrets in `.env`.
+
+| Provider | Required credential | Data available |
+| --- | --- | --- |
+| Beget | Hosting account login + separate API password | Balance, plan, days to predicted blocking, site suggestions |
+| SpaceWeb | Login/password for one-time token acquisition, or an existing Bearer token | Balance, optional bonus balance, status, predicted blocking date, technical site suggestions |
+| REG.RU (experimental) | Account login + alternative API password + permitted outbound server IP | Balance, ISPmanager hosting service IDs and available expiration dates |
+
+#### 1. Beget
+
+**In the provider panel:**
+
+1. Sign in at [cp.beget.com](https://cp.beget.com/).
+2. Open account settings (**Настройки аккаунта → Ограничение доступа**), then locate the Beget API access controls.
+3. Enable API authentication if the panel exposes that switch. Set a separate API password using the API password form.
+4. Allow the function groups needed for `user/getAccountInfo` (account management) and `site/getList` (site management). Keep unrelated groups disabled. These groups may also permit write operations at the provider; Site Observatory itself calls only the two read methods.
+5. Apply the changes. If IP restrictions are configured, allow the actual outbound IP of Site Observatory while retaining your own administrative access.
+
+**In Site Observatory:**
+
+1. Open **Хостинги → Создать аккаунт**, select Beget, and enter a descriptive profile name and the hosting account login.
+2. Open **Управление Beget API**, enter the separate API password and click **Проверить и подключить**.
+3. Verify that API is connected and that balance, plan and days to predicted blocking are displayed.
+4. Create a local service of type **Виртуальный хостинг**. Use **Найти сайты через API** and confirm suggested monitor bindings, or link monitors manually.
+5. Test **Обновить данные**. If authentication fails, check the account login, separate password, API permissions and IP restrictions. Do not disable 2FA or Passkey to work around an API error. If a necessary API permission cannot be enabled, contact provider support and use manual expiry dates in the meantime.
+
+Official references: [account settings](https://beget.com/ru/kb/manual/nastrojki-akkaunta), [hosting API](https://beget.com/ru/kb/api/beget-api).
+
+#### 2. SpaceWeb
+
+**In the provider panel:**
+
+1. Use an existing SpaceWeb shared-hosting account with credentials accepted by its API.
+2. Consult the [official SpaceWeb API documentation](https://apidoc.sweb.ru/) for authentication requirements. An existing valid Bearer token can be used instead of the login/password flow.
+
+**In Site Observatory:**
+
+1. Create a SpaceWeb profile with a descriptive name and account login.
+2. Open **Управление SpaceWeb API**. Enter the SpaceWeb login and password, then click **Получить токен и подключить**. The app requests a token from `notAuthorized/getToken`, validates it using billing information and stores only the encrypted token.
+3. Alternatively, expand **У меня уже есть Bearer-токен**, enter the token itself without the `Bearer` prefix and click **Проверить и подключить**.
+4. Verify balance, bonus balance if supplied, account status and predicted blocking date. A zero balance during a trial does not by itself mean the service has expired.
+5. Add a local shared hosting service and use **Найти сайты через API** to review technical-domain suggestions, or bind monitors manually. Suggestions currently cover the first requested page, not every custom domain.
+6. If authentication fails, check credentials or replace the token. Do not disable provider security features. Disconnecting locally does not revoke a token at SpaceWeb.
+
+#### 3. REG.RU (experimental)
+
+**In the provider panel:**
+
+1. Sign in to REG.RU and open [API settings](https://www.reg.ru/user/account/settings/api/). Look for the alternative API password and API IP access restrictions (the menu wording may vary).
+2. Generate a separate alternative API password.
+3. Add the public outbound IP of the host running Site Observatory to the permitted API addresses. For one IPv4 address, use its `/32` range if the form requests CIDR notation. Save the settings. When moving from a local machine or VPN to a VDS, authorize the VDS outbound address instead; do not assume the browser IP is the server IP.
+
+**In Site Observatory:**
+
+1. Create a REG.RU profile with the account login and a descriptive name.
+2. Open **Управление REG.RU API**, enter the alternative password, and click **Проверить и подключить**.
+3. Check the balance and the **Услуги REG.RU по API** list. An empty successful list and zero balance are valid.
+4. For each matching local shared hosting service, open **Соответствие услуги REG.RU**, choose the remote service ID, and save. Bind website monitors to the local service. Manual dates remain independent.
+5. Test **Обновить данные**. For `ACCESS_DENIED_FROM_IP`, verify the actual outbound IP; for `NO_AUTH`, verify login, alternative password and API settings. These provider errors may be summarized by the UI as an API operation failure.
+
+Official reference: [REG.RU API IP configuration](https://help.reg.ru/support/partneram/reg-panel/nastroyka-reg-panel). The live validation so far covers authentication, zero balance and an empty list; nonempty hosting responses are tested using fixtures. Keep manual reminders until active-service compatibility is verified.
+
+#### Common checks and maintenance
+
+- Confirm **Подключён** and the timestamp of the last successful synchronization. Refresh manually to verify access. Automatic synchronization is approximately daily.
+- Keep manual expiry dates if API data are unavailable. Failed or stale API data do not generate new expiry alerts. Enable Telegram globally to receive reminders and the daily report (09:00 by default).
+- To replace credentials, verify the new password/token via the profile. To disconnect, confirm **Отключить API**; local services, manual dates and monitor bindings remain. REG.RU mappings also remain until explicitly removed.
+- Keep `hosting.key` with the database backups. Never share credentials, tokens or keys. No provider renewal, purchase or payment is performed by these integrations.
 
 ### SpaceWeb (v0.9.6 Beta)
 
