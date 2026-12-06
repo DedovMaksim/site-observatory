@@ -16,6 +16,7 @@ type Runner struct {
  vault *hosting.Vault
  api *hosting.Beget
  spaceweb *hosting.SpaceWeb
+ regru *hosting.Regru
  mu sync.Mutex
 }
 func New(db *storage.DB,dir string)(*Runner,error){
@@ -25,7 +26,7 @@ func New(db *storage.DB,dir string)(*Runner,error){
   if count>0{return nil,errors.New("hosting.key missing; restore matching key from backup")}
  }else if e!=nil{return nil,e}
  v,e:=hosting.OpenVault(dir);if e!=nil{return nil,e}
- return &Runner{db:db,vault:v,api:hosting.NewBeget(),spaceweb:hosting.NewSpaceWeb()},nil
+ return &Runner{db:db,vault:v,api:hosting.NewBeget(),spaceweb:hosting.NewSpaceWeb(),regru:hosting.NewRegru()},nil
 }
 func(r *Runner) Connect(ctx context.Context,a storage.HostingAccount,password string)error{
  if a.Provider!="beget"||a.Login==""{return errors.New("invalid Beget account")}
@@ -118,4 +119,30 @@ func(r *Runner) ConnectSpaceWebLogin(ctx context.Context,a storage.HostingAccoun
  token,e:=r.spaceweb.GetToken(ctx,login,password)
  if e!=nil{return e}
  return r.ConnectSpaceWeb(ctx,a,token)
+}
+
+func regruSnapshot(info hosting.RegruInfo)storage.RegruBilling{
+ b:=storage.RegruBilling{HostingBilling:storage.HostingBilling{Balance:info.Balance.Balance},Currency:info.Balance.Currency,Services:make([]storage.RegruService,0,len(info.Services))}
+ for _,s:=range info.Services{b.Services=append(b.Services,storage.RegruService{RemoteID:s.ID,Domain:s.Domain,Type:s.Type,Subtype:s.Subtype,State:s.State,ExpirationDate:s.ExpirationDate})}
+ return b
+}
+func(r *Runner) ConnectRegru(ctx context.Context,a storage.HostingAccount,password string)error{
+ if a.Provider!="reg.ru"||a.Login==""{return errors.New("invalid REG.RU account")}
+ r.mu.Lock();defer r.mu.Unlock()
+ info,e:=r.regru.Account(ctx,a.Login,password);if e!=nil{return e}
+ cipher,e:=r.vault.Seal(a.ID,password);if e!=nil{return e}
+ return r.db.ConnectVerifiedRegru(a,cipher,regruSnapshot(info),time.Now())
+}
+func(r *Runner) RefreshRegru(ctx context.Context,id int64)error{
+ r.mu.Lock();defer r.mu.Unlock()
+ c,e:=r.db.RegruCredential(id);if e!=nil{return e}
+ pass,e:=r.vault.Unseal(id,c.Ciphertext)
+ if e!=nil{_ = r.db.SaveRegruRefresh(c,storage.RegruBilling{},time.Now(),true);return e}
+ info,e:=r.regru.Account(ctx,c.Login,pass)
+ if e!=nil{_ = r.db.SaveRegruRefresh(c,storage.RegruBilling{},time.Now(),true);return e}
+ return r.db.SaveRegruRefresh(c,regruSnapshot(info),time.Now(),false)
+}
+func(r *Runner) DisconnectRegru(a storage.HostingAccount)error{
+ r.mu.Lock();defer r.mu.Unlock()
+ return r.db.DisconnectVerifiedRegru(a)
 }
