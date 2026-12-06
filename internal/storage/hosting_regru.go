@@ -106,3 +106,11 @@ func(d *DB) SaveRegruRefresh(c HostingCredential,b RegruBilling,now time.Time,fa
  if !failed{if e=writeRegruSnapshot(tx,c.AccountID,b);e!=nil{return e}}
  return tx.Commit()
 }
+
+func(d *DB) DisconnectVerifiedRegru(a HostingAccount)error{
+ if a.Provider!="reg.ru"{return errors.New("not a REG.RU account")}
+ result,e:=d.Exec(`DELETE FROM hosting_billing WHERE account_id=? AND EXISTS(SELECT 1 FROM hosting_accounts a WHERE a.id=hosting_billing.account_id AND a.provider='reg.ru' AND a.login=?)`,a.ID,a.Login)
+ if e!=nil{return e}
+ n,e:=result.RowsAffected();if e!=nil{return e};if n==0{return sql.ErrNoRows}
+ return nil
+}
