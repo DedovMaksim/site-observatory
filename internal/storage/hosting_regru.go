@@ -114,3 +114,56 @@ func(d *DB) DisconnectVerifiedRegru(a HostingAccount)error{
  n,e:=result.RowsAffected();if e!=nil{return e};if n==0{return sql.ErrNoRows}
  return nil
 }
+
+type RegruLink struct {
+ ServiceID int64
+ RemoteID string
+ // Found means the remote ID exists in the latest saved snapshot, not that it is fresh.
+ Found bool
+ Remote RegruService
+}
+
+var ErrRegruAlreadyLinked = errors.New("REG.RU service already linked")
+var ErrRegruSnapshotStale = errors.New("REG.RU snapshot unavailable or stale")
+
+func(d *DB) RegruLinks(aid int64)([]RegruLink,error){
+ rows,e:=d.Query(`SELECT l.service_id,l.remote_id,COALESCE(r.remote_id,''),COALESCE(r.domain,''),COALESCE(r.service_type,''),COALESCE(r.subtype,''),COALESCE(r.state,''),COALESCE(r.expiration_date,'') FROM hosting_regru_links l JOIN hosting_services s ON s.id=l.service_id AND s.account_id=l.account_id LEFT JOIN hosting_regru_services r ON r.account_id=l.account_id AND r.remote_id=l.remote_id WHERE l.account_id=? ORDER BY l.service_id`,aid)
+ if e!=nil{return nil,e};defer rows.Close()
+ out:=[]RegruLink{}
+ for rows.Next(){
+  var l RegruLink
+  if e=rows.Scan(&l.ServiceID,&l.RemoteID,&l.Remote.RemoteID,&l.Remote.Domain,&l.Remote.Type,&l.Remote.Subtype,&l.Remote.State,&l.Remote.ExpirationDate);e!=nil{return nil,e}
+  l.Found=l.Remote.RemoteID!=""
+  out=append(out,l)
+ }
+ return out,rows.Err()
+}
+
+// SetRegruLink requires a fresh snapshot and a matching shared hosting service.
+// An existing link may be replaced explicitly, but never stolen from another service.
+func(d *DB) SetRegruLink(aid,sid int64,remoteID string,now time.Time)error{
+ tx,e:=d.Begin();if e!=nil{return e};defer tx.Rollback()
+ result,e:=tx.Exec(`UPDATE hosting_services SET name=name WHERE id=? AND account_id=? AND kind='shared' AND EXISTS(SELECT 1 FROM hosting_accounts a WHERE a.id=hosting_services.account_id AND a.provider='reg.ru')`,sid,aid)
+ if e!=nil{return e}
+ n,e:=result.RowsAffected();if e!=nil{return e};if n==0{return sql.ErrNoRows}
+ var checked,lastError string
+ e=tx.QueryRow(`SELECT checked_at,last_error FROM hosting_billing WHERE account_id=? AND EXISTS(SELECT 1 FROM hosting_regru_details WHERE account_id=?)`,aid,aid).Scan(&checked,&lastError)
+ if errors.Is(e,sql.ErrNoRows){return ErrRegruSnapshotStale};if e!=nil{return e}
+ at,e:=time.Parse(time.RFC3339,checked)
+ if e!=nil||lastError!=""||at.After(now)||now.Sub(at)>36*time.Hour{return ErrRegruSnapshotStale}
+ var exists int
+ if e=tx.QueryRow("SELECT COUNT(*) FROM hosting_regru_services WHERE account_id=? AND remote_id=?",aid,remoteID).Scan(&exists);e!=nil{return e}
+ if exists==0{return sql.ErrNoRows}
+ if e=tx.QueryRow("SELECT COUNT(*) FROM hosting_regru_links WHERE account_id=? AND remote_id=? AND service_id<>?",aid,remoteID,sid).Scan(&exists);e!=nil{return e}
+ if exists!=0{return ErrRegruAlreadyLinked}
+ if _,e=tx.Exec(`INSERT INTO hosting_regru_links(service_id,account_id,remote_id) VALUES(?,?,?) ON CONFLICT(service_id) DO UPDATE SET remote_id=excluded.remote_id`,sid,aid,remoteID);e!=nil{return e}
+ return tx.Commit()
+}
+
+// Unlinking is allowed even after API disconnect or disappearance of the remote service.
+func(d *DB) DeleteRegruLink(aid,sid int64)error{
+ result,e:=d.Exec(`DELETE FROM hosting_regru_links WHERE account_id=? AND service_id=?`,aid,sid)
+ if e!=nil{return e}
+ n,e:=result.RowsAffected();if e!=nil{return e};if n==0{return sql.ErrNoRows}
+ return nil
+}
