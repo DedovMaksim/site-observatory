@@ -255,7 +255,7 @@ func (d *DB) DeleteHostingAccount(aid int64) error {
  }
  for _,query := range []string{
   "DELETE FROM hosting_alert_state WHERE scope='manual' AND entity_id IN (SELECT id FROM hosting_services WHERE account_id=?)",
-  "DELETE FROM hosting_alert_state WHERE scope IN ('beget','spaceweb') AND entity_id=?",
+  "DELETE FROM hosting_alert_state WHERE (scope IN ('beget','spaceweb') OR scope LIKE 'regru:%') AND entity_id=?",
   "DELETE FROM hosting_spaceweb_details WHERE account_id=?",
   "DELETE FROM hosting_billing WHERE account_id=?",
   "DELETE FROM hosting_services WHERE account_id=?",
