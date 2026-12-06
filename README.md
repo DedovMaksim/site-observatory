@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.9.7 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.9.8 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -204,7 +204,7 @@ go build ./cmd/mcp
 
 GitHub Actions runs static checks, race-enabled tests and cross-builds for Windows AMD64, Linux AMD64 and Linux ARM64. **Passing CI does not replace production smoke tests.**
 
-The project is currently an evolving **v0.9.7 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
+The project is currently an evolving **v0.9.8 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
 
 ## Author and licensing
 
@@ -242,7 +242,7 @@ Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DA
 
 - DNS, TCP and TLS timing is aggregated across connection attempts and redirects. TTFB is elapsed time from the beginning of the check to the first byte of the final response; total latency ends at response headers or error. These are not full page-load measurements. Missing measurements are displayed as unavailable.
 - The checker alternates resolved IPv4 and IPv6 addresses, with bounded sequential TCP attempts. It does not retry HTTP or TLS failures on another address and does not bypass public-IP validation.
-- Each monitor has a slow-response threshold (default 2000 ms; 0 disables). Three consecutive successful checks above the threshold trigger a slow alert; two at or below it clear the warning. Slow successful checks remain successful for uptime. Alerts respect the global Telegram switch.
+- Each monitor has a slow-response threshold (default 2000 ms; 0 disables). Three consecutive successful checks above the threshold set the ordinary UI slow indicator; two at or below it clear that indicator. Since v0.9.8, immediate Telegram alerts require three consecutive successful checks at or above three times the configured threshold. Two consecutive successful checks at or below the ordinary threshold clear a critical episode and queue recovery; a DOWN transition or configuration edit resets the critical state without a speed recovery message. Slow successful checks remain successful for uptime. Alerts respect the global Telegram switch.
 - One or two consecutive failed checks followed by a successful check on an UP monitor are recorded as transient failures. Possible mass failures are correlated when at least three registered domains have recent network errors within five minutes. This heuristic does not establish a common cause or suppress individual outage alerts.
 - The successful-check ratio is retained. Estimated time availability uses the previous check's result between adjacent observations of the same configuration, with gaps exceeding twice the configured interval plus five seconds excluded. No extrapolation after the last check; legacy records lack the required interval metadata. Coverage describes the fraction of the requested window for which an estimate is available. The daily report aggregates observed seconds across enabled monitors.
 - Upgrading from v0.9.1/v0.9.2 creates additive SQLite tables automatically. Preserve the existing database, keys and environment. The first daily report may be queued immediately after startup if today's scheduled time has passed. Test on a database copy and keep a verified offline backup before deployment.
@@ -307,3 +307,11 @@ Telegram expiry alerts use thresholds 30, 14, 7, 1 and 0 days per account and re
 - Exercise nonempty snapshots, mapping ownership, disappearing services, stale data and disconnected accounts with automated tests.
 - Verify Beget, SpaceWeb, manual hosting services, profile controls and the animated brand indicator are unaffected.
 - Check Telegram outbox and daily report using a separate test destination. Verify backup/restore and a live active REG.RU hosting account before relying on automatic deadlines in production.
+
+### v0.9.8 — reduced slow-response notification noise
+
+Ordinary slow checks appear in the web UI and the daily report rather than immediate Telegram messages. Critical response delay requires three consecutive successful checks at or above 3× the individual threshold while the monitor is UP. Recovery requires two consecutive successful checks at or below the normal threshold. Failed checks interrupt confirmation; DOWN/UP and mass-failure notifications are unchanged. The coefficient is fixed at three. A zero threshold disables slow monitoring; if the request timeout is shorter than the critical threshold, an actual timeout is handled by the normal availability monitoring instead.
+
+The 24-hour report includes sites with recorded successful slow checks, peak latency, the historical threshold or threshold range, number of slow checks and the number of sites with confirmed critical delay. This includes sites that recovered before the report. Historical classification begins after upgrading; old checks do not contain recorded thresholds and are not retroactively classified. New additive tables `critical_slow_monitoring` and `slow_check_samples` preserve the existing ordinary slow state and check history. Sample retention follows check retention. Previously queued Telegram messages are not removed.
+
+This combined release includes the experimental REG.RU integration from v0.9.7. Validate all three provider integrations and database backup/restore before production deployment. REG.RU active-service response compatibility remains unverified.
