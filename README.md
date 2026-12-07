@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.9.8 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.9.10 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -204,7 +204,7 @@ go build ./cmd/mcp
 
 GitHub Actions runs static checks, race-enabled tests and cross-builds for Windows AMD64, Linux AMD64 and Linux ARM64. **Passing CI does not replace production smoke tests.**
 
-The project is currently an evolving **v0.9.8 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
+The project is currently an evolving **v0.9.10 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
 
 ## Author and licensing
 
@@ -386,3 +386,13 @@ Ordinary slow checks appear in the web UI and the daily report rather than immed
 The 24-hour report includes sites with recorded successful slow checks, peak latency, the historical threshold or threshold range, number of slow checks and the number of sites with confirmed critical delay. This includes sites that recovered before the report. Historical classification begins after upgrading; old checks do not contain recorded thresholds and are not retroactively classified. New additive tables `critical_slow_monitoring` and `slow_check_samples` preserve the existing ordinary slow state and check history. Sample retention follows check retention. Previously queued Telegram messages are not removed.
 
 This combined release includes the experimental REG.RU integration from v0.9.7. Validate all three provider integrations and database backup/restore before production deployment. REG.RU active-service response compatibility remains unverified.
+
+### v0.9.10 — hosting UX and monitoring improvements
+
+- REG.RU: monitor details display the explicitly mapped service deadline and account balance. Stale or failed snapshots fall back to the manual deadline if available. A unique local/remote pair is preselected for explicit confirmation. With no unmapped local shared service, **Добавить из API** creates a local service and mapping atomically; it does not purchase hosting. Existing monitor bindings are retained.
+- Hosting profiles provide next-step hints and provider API instructions. Monitor links jump to the specific local service. Beget and SpaceWeb retain account-level financial monitoring and explicit website matching.
+- In **Техническая диагностика** on each monitor, use **Отключить проверку SSL** or **Включить проверку SSL**. Existing monitors default to enabled. Disabling skips the separate certificate probe, suppresses certificate warnings and excludes the certificate from the daily report. HTTPS request validation remains enabled, so invalid HTTPS may still cause an availability or SEO error. DNS, SEO and other monitors remain independent. Preference changes invalidate in-flight certificate snapshots and trigger an early diagnostic rescan.
+- Mass network-failure Telegram notifications include the distinct affected registered domains, preserving the existing five-minute/three-domain heuristic. Long lists are split into messages. The list describes the detection-time snapshot, not proof of a shared cause.
+- Sitemap scanning accepts valid Unicode paths that Go escapes, retains same-host/port/SSRF restrictions, and rejects malformed percent escapes. Existing snapshots are retained; URL normalization can produce a one-time change for previously accepted differently represented URLs. The Micro-Bond live sitemap needs a deployment smoke test.
+
+Migration adds SSL preference and revision tables automatically. Preserve the SQLite database and matching hosting/session/Telegram secrets before updating. REG.RU has returned a real active service and expiry on a deployed account, but broader provider response compatibility remains experimental.
