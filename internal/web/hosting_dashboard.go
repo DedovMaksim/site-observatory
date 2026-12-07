@@ -76,6 +76,8 @@ type hostingSummary struct {
  RegruDeadline string
  RegruDays int
  RegruHasLinks bool
+ RegruImportOptions []storage.RegruService
+ SetupHint string
 }
 
 func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +159,7 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    if linkErr!=nil{http.Error(w,"Не удалось загрузить соответствия REG.RU",500);return}
    applyRegruLinks(&row,links,now)
   }
+  row.SetupHint=hostingSetupHint(row)
   if row.Attention { v.HostingAttentionCount++ }
   v.HostingSummary = append(v.HostingSummary,row)
  }
@@ -511,6 +514,7 @@ func(row hostingSummary) CurrencyLabel()string{
 
 func applyRegruLinks(row *hostingSummary,links []storage.RegruLink,now time.Time){
  row.RegruHasLinks=len(links)>0
+ row.RegruImportOptions=nil
  byService:=map[int64]storage.RegruLink{}
  used:=map[string]int64{}
  // Use one coherent billing snapshot when rendering deadlines.
@@ -548,6 +552,11 @@ func applyRegruLinks(row *hostingSummary,links []storage.RegruLink,now time.Time
    }
   }
  }
+ if row.Billing.Connected&&row.APIState=="Подключён"{
+  unmapped:=false
+  for _,svc:=range row.ProfileServices{if svc.Kind=="shared"&&svc.RegruLink.RemoteID==""{unmapped=true}}
+  if !unmapped{for _,remote:=range row.Regru.Services{if used[remote.RemoteID]==0{row.RegruImportOptions=append(row.RegruImportOptions,remote)}}}
+ }
  // Suggest only a unique, unclaimed pair. The existing POST handler
  // still validates ownership and freshness when the administrator confirms.
  if row.Account.Provider=="reg.ru"&&row.Billing.Connected&&row.APIState=="Подключён"&&len(row.ProfileServices)==1&&len(row.Regru.Services)==1&&len(links)==0{
@@ -557,6 +566,7 @@ func applyRegruLinks(row *hostingSummary,links []storage.RegruLink,now time.Time
 }
 func(s *Server) hostingRegruLink(w http.ResponseWriter,r *http.Request){
  aid,e:=id(r)
+ if e==nil&&aid>0&&r.PostForm.Get("action")=="import"{s.hostingRegruImport(w,r,aid);return}
  sid,e2:=strconv.ParseInt(r.PostForm.Get("service_id"),10,64)
  if e!=nil||e2!=nil||aid<=0||sid<=0{http.Error(w,"Некорректная услуга",400);return}
  switch r.PostForm.Get("action"){
@@ -575,4 +585,32 @@ func(s *Server) hostingRegruLink(w http.ResponseWriter,r *http.Request){
  case e!=nil:http.Error(w,"Не удалось сохранить соответствие REG.RU",500)
  default:http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
  }
+}
+
+func(s *Server) hostingRegruImport(w http.ResponseWriter,r *http.Request,aid int64){
+ remote:=r.PostForm.Get("remote_id")
+ if remote==""||len(remote)>20{http.Error(w,"Выберите услугу REG.RU",400);return}
+ sid,e:=s.DB.ImportRegruService(aid,remote,time.Now())
+ switch{
+ case errors.Is(e,sql.ErrNoRows):http.NotFound(w,r)
+ case errors.Is(e,storage.ErrRegruAlreadyLinked):http.Error(w,"Услуга уже добавлена.",409)
+ case errors.Is(e,storage.ErrRegruUnmappedLocal):http.Error(w,"Сначала сопоставьте существующие услуги REG.RU.",409)
+ case errors.Is(e,storage.ErrRegruSnapshotStale):http.Error(w,"Обновите данные REG.RU перед добавлением.",409)
+ case e!=nil:http.Error(w,"Не удалось добавить услугу REG.RU",500)
+ default:http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-service-%d",sid),303)
+ }
+}
+func hostingSetupHint(row hostingSummary)string{
+ api:=row.Account.Provider=="reg.ru"||row.Account.Provider=="beget"||row.Account.Provider=="spaceweb"
+ switch{
+ case api&&!row.Billing.Connected:return "Следующий шаг: подключите API или используйте ручной срок."
+ case api&&row.APIState!="Подключён":return "Следующий шаг: проверьте подключение и обновите данные API."
+ case len(row.RegruImportOptions)>0:return "Следующий шаг: добавьте полученные через API услуги."
+ case row.Services==0:return "Следующий шаг: добавьте услугу хостинга."
+ }
+ if row.Account.Provider=="reg.ru"&&row.Billing.Connected{
+  for _,svc:=range row.ProfileServices{if svc.Kind=="shared"&&(svc.RegruLink.RemoteID==""||!svc.RegruLink.Found){return "Следующий шаг: проверьте соответствие услуги REG.RU."}}
+ }
+ if row.Sites==0{return "Следующий шаг: привяжите монитор сайта к услуге."}
+ return ""
 }
