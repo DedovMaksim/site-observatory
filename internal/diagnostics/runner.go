@@ -30,18 +30,19 @@ func (r *Runner) scan(ctx context.Context){
  if err!=nil {log.Printf("diagnostics list: %v",err);return}
  for _,m:=range monitors {
   if !m.Enabled {continue}
+  disabled,e:=r.DB.SSLDiagnosticsDisabled(m.ID);if e!=nil{log.Printf("SSL preference %d: %v",m.ID,e);continue}
   if last:=r.last[m.ID]; !last.IsZero() && time.Since(last)<time.Hour {continue}
   select {case <-ctx.Done():return;case r.limit<-struct{}{}:
    r.last[m.ID]=time.Now()
    r.wait.Add(1)
-   go func(m storage.Monitor){
+   go func(m storage.Monitor,disabled bool){
     defer r.wait.Done()
     defer func(){<-r.limit}()
-    result:=Run(ctx,m.URL,m.Timeout)
+    result:=runWithSSL(ctx,m.URL,m.Timeout,!disabled)
     if ctx.Err()!=nil{return}
     err:=r.DB.SaveDiagnostic(ctx,storage.Diagnostic{MonitorID:m.ID,CheckedAt:result.CheckedAt,TLSStatus:result.TLSStatus,TLSDays:result.TLSDays,TLSExpiry:result.TLSExpiry,DNSSummary:result.DNSSummary,DNSChanged:result.DNSChanged,Title:result.Title,Canonical:result.Canonical,Robots:result.Robots,SEOStatus:result.SEOStatus,Error:result.Error})
     if err!=nil{log.Printf("diagnostic save %d: %v",m.ID,err)}
-   }(m)
+   }(m,disabled)
   }
  }
 }
