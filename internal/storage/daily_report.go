@@ -109,7 +109,7 @@ func dailyReportLines(ctx context.Context, tx *sql.Tx, now time.Time, publicURL 
 	lines=append(lines,"","🟠 Медленные сайты")
 	if len(slowSites)==0 {lines=append(lines,"Нет.")} else {lines=append(lines,slowSites...)}
 	lines,err=appendSlowHistory(ctx,tx,lines,since,until);if err!=nil{return nil,err}
-	rows,err=tx.QueryContext(ctx,`SELECT m.name,m.url,d.tls_expiry FROM diagnostic_results d JOIN monitors m ON m.id=d.monitor_id WHERE m.enabled=1 AND d.tls_expiry<>'' ORDER BY d.tls_expiry,m.name`)
+	rows,err=tx.QueryContext(ctx,`SELECT m.name,m.url,d.tls_expiry FROM diagnostic_results d JOIN monitors m ON m.id=d.monitor_id WHERE m.enabled=1 AND d.tls_expiry<>'' AND NOT EXISTS(SELECT 1 FROM ssl_diagnostics_disabled x WHERE x.monitor_id=m.id) ORDER BY d.tls_expiry,m.name`)
 	if err!=nil{return nil,err}
 	lines=append(lines,"","🔐 SSL-сертификаты: срок до 30 дней")
 	n:=0
