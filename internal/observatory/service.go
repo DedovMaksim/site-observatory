@@ -167,25 +167,71 @@ type SEOIssue struct{
  Error string `json:"error"`
  CheckedAt string `json:"checked_at"`
 }
+// SEOIssues keeps the legacy service interface for existing callers.
 func(s *Service) SEOIssues(id int64,limit int)([]SEOIssue,error){
- if limit<1||limit>100{return nil,errors.New("limit must be 1..100")}
- if _,err:=s.DB.Monitor(id);err!=nil{return nil,err}
- // Query pages with any issue; no raw HTML or private credentials exposed.
- rows,err:=s.DB.Query(`SELECT p.url,p.http_status,p.title,p.canonical,p.noindex,p.last_error,p.checked_at
- FROM page_audit_results p JOIN sitemap_urls u ON p.monitor_id=u.monitor_id AND p.url=u.url
- WHERE p.monitor_id=? AND (p.http_status=0 OR p.http_status>=400 OR p.last_error<>'' OR p.noindex=1 OR TRIM(p.title)='' OR TRIM(p.canonical)='' OR (TRIM(p.canonical)<>'' AND LOWER(RTRIM(p.canonical,'/'))<>LOWER(RTRIM(p.url,'/'))))
- ORDER BY p.checked_at DESC LIMIT ?`,id,limit)
- if err!=nil{return nil,err}
- defer rows.Close()
+ page,err:=s.SEOIssuesPage(id,SEOFilter{Limit:limit})
+ return page.Issues,err
+}
+type SEOFilter struct{
+ Limit,Offset int
+ Canonical,Title string
+ HTTPStatus *int
+ Noindex *bool
+}
+type PageInfo struct{
+ Total int `json:"total"`
+ Limit int `json:"limit"`
+ Offset int `json:"offset"`
+ Returned int `json:"returned"`
+ HasMore bool `json:"has_more"`
+ NextOffset *int `json:"next_offset"`
+}
+func pageInfo(total,limit,offset,returned int)PageInfo{
+ p:=PageInfo{Total:total,Limit:limit,Offset:offset,Returned:returned}
+ if returned>0&&offset+returned<total{p.HasMore=true;n:=offset+returned;p.NextOffset=&n}
+ return p
+}
+type SEOPage struct{
+ PageInfo
+ Issues []SEOIssue `json:"issues"`
+}
+func(s *Service) SEOIssuesPage(id int64,f SEOFilter)(SEOPage,error){
+ if f.Limit<1||f.Limit>1000||f.Offset<0||f.Offset>10000000{return SEOPage{},errors.New("invalid pagination")}
+ if f.Canonical!=""&&f.Canonical!="missing"&&f.Canonical!="mismatch"&&f.Canonical!="present"{return SEOPage{},errors.New("invalid canonical filter")}
+ if f.Title!=""&&f.Title!="missing"&&f.Title!="present"{return SEOPage{},errors.New("invalid title filter")}
+ if _,err:=s.DB.Monitor(id);err!=nil{return SEOPage{},err}
+ tx,err:=s.DB.Begin();if err!=nil{return SEOPage{},err};defer tx.Rollback()
+ // Preserve the existing issue definition for unfiltered requests.
+ const missingTitle="TRIM(p.title)=''"
+ const missingCanonical="TRIM(p.canonical)=''"
+ const mismatch="(TRIM(p.canonical)<>'' AND LOWER(RTRIM(p.canonical,'/'))<>LOWER(RTRIM(p.url,'/')))"
+ const metadataEligible="p.http_status>=200 AND p.http_status<300 AND p.last_error=''"
+ from:=" FROM page_audit_results p JOIN sitemap_urls u ON p.monitor_id=u.monitor_id AND p.url=u.url WHERE p.monitor_id=?"
+ args:=[]any{id}
+ if f.Canonical==""&&f.Title==""&&f.HTTPStatus==nil&&f.Noindex==nil{
+  from+=" AND (p.http_status=0 OR p.http_status>=400 OR p.last_error<>'' OR p.noindex=1 OR "+missingTitle+" OR "+missingCanonical+" OR "+mismatch+")"
+ }
+ if f.Canonical!=""||f.Title!=""{from+=" AND "+metadataEligible}
+ switch f.Canonical{case "missing":from+=" AND "+missingCanonical;case "present":from+=" AND TRIM(p.canonical)<>''";case "mismatch":from+=" AND "+mismatch}
+ switch f.Title{case "missing":from+=" AND "+missingTitle;case "present":from+=" AND TRIM(p.title)<>''"}
+ if f.HTTPStatus!=nil{from+=" AND p.http_status=?";args=append(args,*f.HTTPStatus)}
+ if f.Noindex!=nil{from+=" AND p.noindex=?";args=append(args,*f.Noindex)}
+ var total int
+ if err=tx.QueryRow("SELECT COUNT(*)"+from,args...).Scan(&total);err!=nil{return SEOPage{},err}
+ // URL order is stable across rechecks that only update checked_at.
+ rows,err:=tx.Query("SELECT p.url,p.http_status,p.title,p.canonical,p.noindex,p.last_error,p.checked_at"+from+" ORDER BY p.url ASC LIMIT ? OFFSET ?",append(args,f.Limit,f.Offset)...)
+ if err!=nil{return SEOPage{},err};defer rows.Close()
  out:=[]SEOIssue{}
  for rows.Next(){
   var x SEOIssue;var noindex int
-  if err=rows.Scan(&x.URL,&x.HTTPStatus,&x.Title,&x.Canonical,&noindex,&x.Error,&x.CheckedAt);err!=nil{return nil,err}
-  x.Noindex=noindex==1;x.MissingTitle=x.Title=="";x.MissingCanonical=x.Canonical==""
-  x.CanonicalMismatch=!x.MissingCanonical&& !strings.EqualFold(strings.TrimRight(x.Canonical,"/"),strings.TrimRight(x.URL,"/"))
+  if err=rows.Scan(&x.URL,&x.HTTPStatus,&x.Title,&x.Canonical,&noindex,&x.Error,&x.CheckedAt);err!=nil{return SEOPage{},err}
+  x.Noindex=noindex==1;x.MissingTitle=strings.TrimSpace(x.Title)=="";x.MissingCanonical=strings.TrimSpace(x.Canonical)==""
+  x.CanonicalMismatch=!x.MissingCanonical&&!strings.EqualFold(strings.TrimRight(x.Canonical,"/"),strings.TrimRight(x.URL,"/"))
   out=append(out,x)
  }
- return out,rows.Err()
+ err=rows.Err();rows.Close();if err!=nil{return SEOPage{},err}
+ if err=tx.Commit();err!=nil{return SEOPage{},err}
+ return SEOPage{PageInfo:pageInfo(total,f.Limit,f.Offset,len(out)),Issues:out},nil
 }
 func(s *Service) Domains()([]Domain,error){
  domains,err:=s.DB.Domains();if err!=nil{return nil,err}
