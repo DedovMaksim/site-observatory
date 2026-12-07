@@ -97,3 +97,23 @@ func TestRegruServiceLinks(t *testing.T){
  var date string
  if e=db.QueryRow("SELECT manual_expiry FROM hosting_services WHERE id=?",sid).Scan(&date);e!=nil||date!="2027-01-20"{t.Fatalf("manual date changed: %s %v",date,e)}
 }
+
+func TestImportRegruService(t *testing.T){
+ db,e:=Open(filepath.Join(t.TempDir(),"import.db"));if e!=nil{t.Fatal(e)};defer db.Close()
+ now:=time.Now()
+ aid,e:=db.CreateHostingAccount(HostingAccount{Provider:"reg.ru",Name:"Test",Login:"test"});if e!=nil{t.Fatal(e)}
+ a,e:=db.HostingAccountByID(aid);if e!=nil{t.Fatal(e)}
+ b:=RegruBilling{Currency:"RUR",Services:[]RegruService{{RemoteID:"123",Type:"srv_hosting_ispmgr",Subtype:"Host-0-0420",ExpirationDate:"2028-07-06"},{RemoteID:"124",Type:"srv_hosting_ispmgr"}}}
+ if _,e=db.ImportRegruService(aid,"123",now);!errors.Is(e,ErrRegruSnapshotStale){t.Fatalf("unconnected: %v",e)}
+ if e=db.ConnectVerifiedRegru(a,"cipher",b,now);e!=nil{t.Fatal(e)}
+ if _,e=db.ImportRegruService(aid,"123",now.Add(37*time.Hour));!errors.Is(e,ErrRegruSnapshotStale){t.Fatalf("stale: %v",e)}
+ if _,e=db.ImportRegruService(aid,"999",now);!errors.Is(e,sql.ErrNoRows){t.Fatalf("unknown remote: %v",e)}
+ sid,e:=db.ImportRegruService(aid,"123",now);if e!=nil{t.Fatal(e)}
+ links,e:=db.RegruLinks(aid);if e!=nil||len(links)!=1||links[0].ServiceID!=sid||!links[0].Found{t.Fatalf("mapping: %+v %v",links,e)}
+ if _,e=db.ImportRegruService(aid,"123",now);!errors.Is(e,ErrRegruAlreadyLinked){t.Fatalf("duplicate: %v",e)}
+ manual,e:=db.CreateHostingService(HostingService{AccountID:aid,Name:"Manual",Kind:"shared",ManualExpiry:"2027-01-15"});if e!=nil{t.Fatal(e)}
+ if _,e=db.ImportRegruService(aid,"124",now);!errors.Is(e,ErrRegruUnmappedLocal){t.Fatalf("duplicate local guard: %v",e)}
+ if e=db.SetRegruLink(aid,manual,"124",now);e!=nil{t.Fatal(e)}
+ var n int
+ if e=db.QueryRow("SELECT COUNT(*) FROM hosting_services WHERE account_id=?",aid).Scan(&n);e!=nil||n!=2{t.Fatalf("services %d %v",n,e)}
+}

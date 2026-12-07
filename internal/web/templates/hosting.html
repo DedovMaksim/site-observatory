@@ -8,12 +8,26 @@
 <dt>Провайдер</dt><dd>{{hostingProvider .Account.Provider}}</dd>
 <dt>Аккаунт</dt><dd>{{.Account.Name}}{{if .Account.Login}} ({{.Account.Login}}){{end}} · #{{.Account.ID}}</dd>
 <dt>Услуга</dt><dd>{{.Service.Name}} · {{hostingKind .Service.Kind}}</dd>
+{{if eq .Account.Provider "reg.ru"}}
+<dt>Оплачен до</dt><dd>{{if and (eq .APIState "Подключён") .RegruLink.Found .RegruDate.HasDate}}{{hostingDate .RegruDate.ManualExpiry}} · <span class="domain-status {{hostingDaysClass .RegruDate.DaysLeft}}">{{hostingDaysLabel .RegruDate.DaysLeft}}</span>{{else if .Service.HasDate}}{{hostingDate .Service.ManualExpiry}} · <span class="domain-status {{hostingDaysClass .Service.DaysLeft}}">{{hostingDaysLabel .Service.DaysLeft}}</span>{{else}}Не указано{{end}}</dd>
+<dt>Источник даты</dt><dd>{{if and (eq .APIState "Подключён") .RegruLink.Found .RegruDate.HasDate}}REG.RU API{{else if .Service.HasDate}}Вручную{{else}}Нет данных{{end}}</dd>
+<dt>Режим мониторинга</dt><dd>{{if and (eq .APIState "Подключён") .RegruLink.Found .RegruDate.HasDate}}Автоматический через API{{else}}Ручной{{end}}</dd>
+{{if .Service.HasDate}}<dt>Ручная дата оплаты</dt><dd>{{hostingDate .Service.ManualExpiry}}</dd>{{end}}
+<dt>Соответствие REG.RU</dt><dd>{{if .RegruLink.RemoteID}}ID {{.RegruLink.RemoteID}}{{if .RegruLink.Found}}{{if .RegruLink.Remote.Domain}} · {{.RegruLink.Remote.Domain}}{{end}}{{else if eq .APIState "Подключён"}} · Услуга отсутствует в API{{end}}{{else}}Не задано — выберите услугу в профиле хостинга{{end}}</dd>
+<dt>Состояние API</dt><dd>{{.APIState}}{{if and (eq .APIState "Подключён") .RegruLink.Found (not .RegruDate.HasDate)}} · Срок неизвестен{{end}}</dd>
+{{if .Billing.Connected}}
+<dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} {{.RegruCurrency}}</dd>
+{{if .RegruLink.Found}}<dt>Срок по API</dt><dd>{{hostingDate .RegruDate.ManualExpiry}}{{if ne .APIState "Подключён"}} · <span class="muted">Данные неактуальны</span>{{end}}</dd>{{end}}
+<dt>Последняя успешная синхронизация</dt><dd>{{hostingTimestamp .Billing.CheckedAt}}</dd>
+{{end}}
+{{else}}
 <dt>Оплачен до</dt><dd>{{if .Service.HasDate}}{{hostingDate .Service.ManualExpiry}} · <span class="domain-status {{if le .Service.DaysLeft 7}}domain-critical{{else if le .Service.DaysLeft 30}}domain-warning{{else}}domain-safe{{end}}">{{if lt .Service.DaysLeft 0}}Срок истёк ({{.Service.DaysLeft}} дн.){{else if eq .Service.DaysLeft 0}}Сегодня{{else}}Осталось {{.Service.DaysLeft}} дн.{{end}}</span>{{else}}Не указано{{end}}</dd>
-<dt>Режим мониторинга</dt><dd>{{if .Billing.Connected}}{{if .Billing.LastError}}API: ошибка синхронизации{{else}}Автоматический через API{{end}}{{else}}Ручной{{end}}</dd>
+<dt>Режим мониторинга</dt><dd>{{if .Billing.Connected}}{{if .Billing.LastError}}API: ошибка синхронизации{{else if eq .APIState "Данные устарели"}}API: данные устарели{{else}}Автоматический через API{{end}}{{else}}Ручной{{end}}</dd>
 <dt>Источник даты</dt><dd>{{if .Service.HasDate}}Вручную{{else}}Нет данных{{end}}</dd>
-{{if .Billing.Connected}}{{if eq .Account.Provider "beget"}}<dt>Тариф Beget</dt><dd>{{.Billing.Plan}}</dd>{{else if eq .Account.Provider "spaceweb"}}<dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd><dt>Прогнозируемая дата блокировки</dt><dd>{{hostingDate .SpaceWeb.BlockDate}}</dd><dt>Бонусный баланс</dt><dd>{{hostingMoney .SpaceWeb.BonusBalance}}</dd>{{end}}<dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd><dt>Дней до блокировки (на момент проверки)</dt><dd>{{.Billing.Days}}</dd><dt>Последняя успешная синхронизация</dt><dd>{{hostingTimestamp .Billing.CheckedAt}}</dd>{{if .Billing.LastError}}<dt>Состояние API</dt><dd class="down">{{.Billing.LastError}} · данные могут устареть</dd>{{end}}{{end}}
+{{if .Billing.Connected}}{{if eq .Account.Provider "beget"}}<dt>Тариф Beget</dt><dd>{{.Billing.Plan}}</dd>{{else if eq .Account.Provider "spaceweb"}}<dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd><dt>Прогнозируемая дата блокировки</dt><dd>{{hostingDate .SpaceWeb.BlockDate}}</dd><dt>Бонусный баланс</dt><dd>{{hostingMoney .SpaceWeb.BonusBalance}}</dd>{{end}}<dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd><dt>Дней до блокировки (на момент проверки)</dt><dd>{{.Billing.Days}}</dd><dt>Последняя успешная синхронизация</dt><dd>{{hostingTimestamp .Billing.CheckedAt}}</dd>{{if .Billing.LastError}}<dt>Состояние API</dt><dd class="down">{{.Billing.LastError}} · данные неактуальны</dd>{{else if eq .APIState "Данные устарели"}}<dt>Состояние API</dt><dd class="muted">Данные устарели — показан последний снимок</dd>{{end}}{{end}}
+{{end}}
 </dl>
-<p><a href="/hosting#hosting-account-{{.Account.ID}}">Открыть профиль хостинга →</a></p>
+<p><a href="/hosting#hosting-service-{{.Service.ID}}">Открыть профиль хостинга →</a></p>
 <form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="action" value="unlink">
@@ -21,14 +35,14 @@
 <button class="danger" type="submit">Отвязать услугу</button>
 </form>
 </div>
-{{else}}<p class="muted">Хостинг не привязан.</p>{{end}}
+{{else}}<p class="muted">Хостинг не привязан. {{if not .HostingOptions}}<a href="/hosting#hosting-create-account">Создать профиль хостинга →</a>{{end}}</p>{{end}}
 {{if .HostingSuggested}}<p>Предполагаемый провайдер: <strong>{{.HostingSuggested}}</strong>. DNS не подтверждает размещение сайта.</p>{{else if eq .HostingDNS "cloudflare"}}<p>DNS обслуживает Cloudflare. Исходный хостинг неизвестен.</p>{{end}}
 <form class="hosting-form" method="post" action="/monitors/{{.Monitor.ID}}/hosting/detect">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <button type="submit">Определить провайдера по DNS</button>
 </form>
 {{if .HostingOptions}}
-<details class="monitor-details hosting-details"><summary>Привязать существующую услугу</summary>
+<details class="monitor-details hosting-details" {{if not .HostingBindings}}open{{end}}><summary>Привязать существующую услугу</summary>
 <form class="hosting-form" method="post" action="/monitors/{{.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="action" value="link">

@@ -26,6 +26,10 @@ type HostingBinding struct {
 	Service HostingService
  Billing HostingBilling
  SpaceWeb SpaceWebBilling
+ RegruLink RegruLink
+ RegruCurrency string
+ RegruDate HostingService
+ APIState string
 }
 
 // Credentials will be stored separately when the encrypted API adapter is

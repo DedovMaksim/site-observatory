@@ -167,3 +167,38 @@ func(d *DB) DeleteRegruLink(aid,sid int64)error{
  n,e:=result.RowsAffected();if e!=nil{return e};if n==0{return sql.ErrNoRows}
  return nil
 }
+
+// ImportRegruService creates a local shared service and its explicit mapping
+// in the same transaction. It never overwrites an existing local service.
+func(d *DB) ImportRegruService(aid int64,remoteID string,now time.Time)(int64,error){
+ tx,e:=d.Begin();if e!=nil{return 0,e};defer tx.Rollback()
+ // Obtain a write lock before reading the snapshot and checking uniqueness.
+ result,e:=tx.Exec("UPDATE hosting_accounts SET name=name WHERE id=? AND provider='reg.ru'",aid)
+ if e!=nil{return 0,e}
+ n,e:=result.RowsAffected();if e!=nil{return 0,e};if n==0{return 0,sql.ErrNoRows}
+ var checked,lastError string
+ e=tx.QueryRow("SELECT checked_at,last_error FROM hosting_billing WHERE account_id=? AND EXISTS(SELECT 1 FROM hosting_regru_details WHERE account_id=?)",aid,aid).Scan(&checked,&lastError)
+ if errors.Is(e,sql.ErrNoRows){return 0,ErrRegruSnapshotStale};if e!=nil{return 0,e}
+ stamp,e:=time.Parse(time.RFC3339,checked)
+ if e!=nil||lastError!=""||stamp.After(now)||now.Sub(stamp)>36*time.Hour{return 0,ErrRegruSnapshotStale}
+ var domain,subtype string
+ e=tx.QueryRow("SELECT domain,subtype FROM hosting_regru_services WHERE account_id=? AND remote_id=? AND service_type='srv_hosting_ispmgr'",aid,remoteID).Scan(&domain,&subtype)
+ if e!=nil{return 0,e}
+ var existing int
+ if e=tx.QueryRow("SELECT COUNT(*) FROM hosting_regru_links WHERE account_id=? AND remote_id=?",aid,remoteID).Scan(&existing);e!=nil{return 0,e}
+ if existing!=0{return 0,ErrRegruAlreadyLinked}
+ // Avoid accidental duplicates: if a local shared service is still unmapped,
+ // ask the user to map it explicitly instead of creating another service.
+ if e=tx.QueryRow("SELECT COUNT(*) FROM hosting_services s WHERE s.account_id=? AND s.kind='shared' AND NOT EXISTS(SELECT 1 FROM hosting_regru_links l WHERE l.service_id=s.id)",aid).Scan(&existing);e!=nil{return 0,e}
+ if existing!=0{return 0,ErrRegruUnmappedLocal}
+ name:="REG.RU "+remoteID
+ if strings.TrimSpace(domain)!=""{name=strings.TrimSpace(domain)+" — "+name}else if strings.TrimSpace(subtype)!=""{name=strings.TrimSpace(subtype)+" — "+name}
+ if len(name)>150{name="REG.RU "+remoteID}
+ result,e=tx.Exec("INSERT INTO hosting_services(account_id,name,kind,manual_expiry) VALUES(?,?,'shared','')",aid,name)
+ if e!=nil{return 0,e}
+ sid,e:=result.LastInsertId();if e!=nil{return 0,e}
+ if _,e=tx.Exec("INSERT INTO hosting_regru_links(service_id,account_id,remote_id) VALUES(?,?,?)",sid,aid,remoteID);e!=nil{return 0,e}
+ if e=tx.Commit();e!=nil{return 0,e}
+ return sid,nil
+}
+var ErrRegruUnmappedLocal=errors.New("map existing local shared hosting service first")

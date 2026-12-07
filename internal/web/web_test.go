@@ -216,3 +216,47 @@ func TestRegruLinkDisplay(t *testing.T){
  applyRegruLinks(&row,links,now)
  if !row.Attention||row.ProfileServices[0].RegruState!="Услуга отсутствует в API"{t.Fatal("missing service not flagged")}
 }
+
+func TestRegruUniqueSuggestion(t *testing.T){
+ now:=time.Now()
+ remote:=storage.RegruService{RemoteID:"123",Type:"srv_hosting_ispmgr",ExpirationDate:"2028-07-06"}
+ row:=hostingSummary{Account:storage.HostingAccount{ID:1,Provider:"reg.ru",Name:"Test"},Billing:storage.HostingBilling{Connected:true},APIState:"Подключён",Regru:storage.RegruBilling{Currency:"RUR",Services:[]storage.RegruService{remote}},ProfileServices:[]hostingProfileService{{HostingService:storage.HostingService{ID:5,AccountID:1,Kind:"shared",Name:"Local"}}}}
+ applyRegruLinks(&row,nil,now)
+ if !row.ProfileServices[0].RegruSuggested||row.ProfileServices[0].RegruLink.RemoteID!=""{t.Fatal("expected suggestion without saved link")}
+ tpl,e:=template.New("base").Funcs(pageTemplateFuncs()).ParseFS(assets,"templates/*.html");if e!=nil{t.Fatal(e)}
+ var out bytes.Buffer
+ if e=tpl.ExecuteTemplate(&out,"hosting-dashboard.html",view{HostingSummary:[]hostingSummary{row}});e!=nil{t.Fatal(e)}
+ for _,want:=range []string{"Найдено возможное соответствие","Подтвердить соответствие",`value="123" selected`}{if !strings.Contains(out.String(),want){t.Errorf("missing %q",want)}}
+ row.APIState="Данные устарели"
+ applyRegruLinks(&row,nil,now)
+ if row.ProfileServices[0].RegruSuggested{t.Fatal("stale suggestion")}
+ row.APIState="Подключён"
+ applyRegruLinks(&row,[]storage.RegruLink{{ServiceID:5,RemoteID:"123"}},now)
+ if row.ProfileServices[0].RegruSuggested{t.Fatal("already linked suggestion")}
+ row.Regru.Services=append(row.Regru.Services,storage.RegruService{RemoteID:"124"})
+ applyRegruLinks(&row,nil,now)
+ if row.ProfileServices[0].RegruSuggested{t.Fatal("ambiguous remote suggestion")}
+ row.Regru.Services=row.Regru.Services[:1]
+ row.ProfileServices=append(row.ProfileServices,hostingProfileService{HostingService:storage.HostingService{ID:6,Kind:"shared"}})
+ applyRegruLinks(&row,nil,now)
+ if row.ProfileServices[0].RegruSuggested||row.ProfileServices[1].RegruSuggested{t.Fatal("ambiguous local suggestion")}
+}
+
+func TestRegruImportControls(t *testing.T){
+ row:=hostingSummary{Account:storage.HostingAccount{ID:1,Provider:"reg.ru",Name:"Test"},Billing:storage.HostingBilling{Connected:true},APIState:"Подключён",Regru:storage.RegruBilling{Currency:"RUR",Services:[]storage.RegruService{{RemoteID:"123",State:"A",Subtype:"Host-0-0420",ExpirationDate:"2028-07-06"}}}}
+ applyRegruLinks(&row,nil,time.Now())
+ row.SetupHint=hostingSetupHint(row)
+ if len(row.RegruImportOptions)!=1{t.Fatal("missing import option")}
+ tpl,e:=template.New("base").Funcs(pageTemplateFuncs()).ParseFS(assets,"templates/*.html");if e!=nil{t.Fatal(e)}
+ var out bytes.Buffer
+ if e=tpl.ExecuteTemplate(&out,"hosting-dashboard.html",view{HostingSummary:[]hostingSummary{row}});e!=nil{t.Fatal(e)}
+ for _,want:=range []string{"Добавить из API","Следующий шаг: добавьте полученные через API услуги.","Активна (A)","Не указан"}{if !strings.Contains(out.String(),want){t.Errorf("missing %q",want)}}
+ row.ProfileServices=[]hostingProfileService{{HostingService:storage.HostingService{ID:5,Kind:"shared"}}}
+ row.Services=1
+ applyRegruLinks(&row,nil,time.Now())
+ if len(row.RegruImportOptions)!=0||!row.ProfileServices[0].RegruSuggested{t.Fatal("must map existing local service instead")}
+ row.APIState="Данные устарели"
+ row.ProfileServices=nil
+ applyRegruLinks(&row,nil,time.Now())
+ if len(row.RegruImportOptions)!=0{t.Fatal("stale import option")}
+}

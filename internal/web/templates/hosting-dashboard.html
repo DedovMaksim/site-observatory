@@ -58,6 +58,7 @@
 {{range .HostingSummary}}
 <details class="monitor-details hosting-details" data-hosting-profile id="hosting-account-{{.Account.ID}}">
 <summary>{{hostingProvider .Account.Provider}} — {{.Account.Name}} · услуг: {{.Services}} · сайтов: {{.Sites}} · <span class="domain-status {{.AttentionClass}}">{{.AttentionLabel}}</span></summary>
+{{if .SetupHint}}<p class="muted">{{.SetupHint}}</p>{{end}}
 <div class="diagnostic-grid">
 <section>
 <h3>Аккаунт</h3>
@@ -125,6 +126,7 @@
 {{if eq .Account.Provider "beget"}}
 <details class="monitor-details hosting-details">
 <summary>Управление Beget API{{if .Billing.Connected}} — подключён{{end}}</summary>
+<p class="muted">В панели Beget найдите настройки доступа к API, задайте отдельный пароль и разрешите чтение информации об аккаунте и сайтах. <a href="https://beget.com/ru/kb/api" target="_blank" rel="noopener noreferrer">Документация Beget</a>.</p>
 {{if $.HostingAPIAvailable}}
 {{if .Account.Login}}
 <form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/beget">
@@ -152,6 +154,7 @@
 {{if eq .Account.Provider "spaceweb"}}
 <details class="monitor-details hosting-details">
 <summary>Управление SpaceWeb API{{if .Billing.Connected}} — подключён{{end}}</summary>
+<p class="muted">Используйте логин и пароль аккаунта для получения токена либо готовый Bearer-токен. <a href="https://apidoc.sweb.ru/" target="_blank" rel="noopener noreferrer">Документация SpaceWeb</a>.</p>
 {{if $.HostingAPIAvailable}}
 <form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/spaceweb">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -188,7 +191,7 @@
 {{if eq .Account.Provider "reg.ru"}}
 <details class="monitor-details hosting-details">
 <summary>Управление REG.RU API{{if .Billing.Connected}} — подключён{{end}}</summary>
-<p class="muted">Экспериментальная интеграция. В настройках API REG.RU задайте альтернативный пароль и разрешите внешний IP сервера Site Observatory. Используйте HTTPS или локальный интерфейс. Покупки и продление услуг не выполняются.</p>
+<p class="muted">Экспериментальная интеграция. В настройках API REG.RU задайте альтернативный пароль и разрешите внешний IP сервера Site Observatory. Используйте HTTPS или локальный интерфейс. Покупки и продление услуг не выполняются. <a href="https://www.reg.ru/" target="_blank" rel="noopener noreferrer">Личный кабинет REG.RU</a>.</p>
 {{if $.HostingAPIAvailable}}
 {{if .Account.Login}}
 <form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/regru">
@@ -216,9 +219,17 @@
 <h3>Услуги REG.RU по API</h3>
 {{if ne .APIState "Подключён"}}<p class="muted">Последний успешный снимок, данные неактуальны.</p>{{end}}
 <div class="tablewrap"><table><thead><tr><th>ID</th><th>Домен</th><th>Тариф</th><th>Статус API</th><th>Окончание</th></tr></thead><tbody>
-{{range .Regru.Services}}<tr><td>{{.RemoteID}}</td><td>{{.Domain}}</td><td>{{.Subtype}}</td><td>{{.State}}</td><td>{{hostingDate .ExpirationDate}}</td></tr>{{else}}<tr><td colspan="5" class="empty">Нет услуг хостинга REG.RU</td></tr>{{end}}
+{{range .Regru.Services}}<tr><td>{{.RemoteID}}</td><td>{{if .Domain}}{{.Domain}}{{else}}Не указан{{end}}</td><td>{{.Subtype}}</td><td>{{if eq .State "A"}}Активна (A){{else if .State}}{{.State}}{{else}}Не указан{{end}}</td><td>{{hostingDate .ExpirationDate}}</td></tr>{{else}}<tr><td colspan="5" class="empty">Нет услуг хостинга REG.RU</td></tr>{{end}}
 </tbody></table></div>
 {{end}}
+{{end}}
+{{if .RegruImportOptions}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/regru-link">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Добавить готовую услугу REG.RU <select name="remote_id" required>{{range .RegruImportOptions}}<option value="{{.RemoteID}}">ID {{.RemoteID}} · {{.Domain}} · {{.Subtype}} · {{hostingDate .ExpirationDate}}</option>{{end}}</select></label>
+<p class="muted">Создаётся локальная услуга с готовым соответствием. Оплата и настройки у провайдера не изменяются.</p>
+<button class="primary" type="submit" name="action" value="import">Добавить из API</button>
+</form>
 {{end}}
 <h3>Услуги и связанные сайты</h3>
 <details class="monitor-details hosting-details">
@@ -233,7 +244,7 @@
 </details>
 {{$profile := .}}
 {{range .ProfileServices}}
-<div class="hosting-service">
+<div class="hosting-service" id="hosting-service-{{.ID}}">
 <h4>{{.Name}} · {{.KindLabel}}</h4>
 <p class="muted">Ручная дата оплаты: {{if .HasDate}}{{hostingDate .ManualExpiry}} · <span class="domain-status {{hostingDaysClass .DaysLeft}}">{{hostingDaysLabel .DaysLeft}}</span>{{else}}Не указана{{end}}</p>
 <details class="monitor-details hosting-details">
@@ -250,7 +261,7 @@
 </details>
 {{$service := .}}
 {{if and (eq $profile.Account.Provider "reg.ru") (eq .Kind "shared")}}
-<details class="monitor-details hosting-details" {{if .RegruLink.RemoteID}}open{{end}}>
+<details class="monitor-details hosting-details" {{if or .RegruLink.RemoteID .RegruSuggested}}open{{end}}>
 <summary>Соответствие услуги REG.RU{{if .RegruLink.RemoteID}} — ID {{.RegruLink.RemoteID}}{{end}}</summary>
 {{if .RegruLink.RemoteID}}
 <p>Срок по API: {{if .RegruLink.Found}}{{hostingDate .RegruLink.Remote.ExpirationDate}}{{else}}—{{end}} {{if eq .RegruState "Актуальный срок"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">{{.RegruState}}</span>{{end}}</p>
@@ -259,12 +270,15 @@
 <button type="submit" class="danger" name="action" value="unlink">Удалить соответствие</button>
 </form>
 {{else}}<p class="muted">Соответствие не задано. Используется ручная дата.</p>{{end}}
+{{if .RegruSuggested}}
+<p>Найдено возможное соответствие: одна локальная услуга и одна услуга REG.RU. Проверьте данные перед подтверждением.</p>
+{{end}}
 {{if .RegruOptions}}
 <form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/regru-link">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}">
-<label>Услуга REG.RU <select name="remote_id" required><option value="">Выберите услугу</option>{{range .RegruOptions}}<option value="{{.RemoteID}}" {{if eq .RemoteID $service.RegruLink.RemoteID}}selected{{end}}>ID {{.RemoteID}} · {{.Domain}} · {{.Subtype}} · {{hostingDate .ExpirationDate}}</option>{{end}}</select></label>
+<label>Услуга REG.RU <select name="remote_id" required><option value="">Выберите услугу</option>{{range .RegruOptions}}<option value="{{.RemoteID}}" {{if or $service.RegruSuggested (eq .RemoteID $service.RegruLink.RemoteID)}}selected{{end}}>ID {{.RemoteID}} · {{.Domain}} · {{.Subtype}} · {{hostingDate .ExpirationDate}}</option>{{end}}</select></label>
 <p class="muted">Ручная дата и привязки сайтов не изменяются.</p>
-<button type="submit" class="primary" name="action" value="link">Сохранить соответствие</button>
+<button type="submit" class="primary" name="action" value="link">{{if .RegruSuggested}}Подтвердить соответствие{{else}}Сохранить соответствие{{end}}</button>
 </form>
 {{else}}<p class="muted">Нет доступных услуг в актуальном снимке REG.RU. Проверьте подключение и обновите данные.</p>{{end}}
 </details>

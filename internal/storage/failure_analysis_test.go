@@ -4,6 +4,7 @@ import(
  "context"
  "path/filepath"
  "testing"
+ "strings"
  "time"
 )
 func TestFailureAnalysis(t *testing.T){
@@ -28,6 +29,10 @@ func TestFailureAnalysis(t *testing.T){
  record(ids[3],false,0,"timeout");analyze();analyze();count(1)
  var messages int
  if e=db.QueryRow("SELECT COUNT(*) FROM telegram_outbox").Scan(&messages);e!=nil||messages!=1{t.Fatalf("queue %d %v",messages,e)}
+ var message string
+ if e=db.QueryRow("SELECT message FROM telegram_outbox").Scan(&message);e!=nil{t.Fatal(e)}
+ for _,domain:=range []string{"example.com","example.org","example.net"}{if strings.Count(message,"• "+domain+"\n")!=1{t.Errorf("missing or duplicate domain %s: %s",domain,message)}}
+ if strings.Contains(message,"www.example.com"){t.Fatal("duplicate registered domain")}
  record(ids[2],true,200,"");analyze();count(1)
  v,e:=db.MassFailures(10);if e!=nil||v[0].EndedAt==""{t.Fatalf("not closed: %+v %v",v,e)}
  tr,e:=db.TransientFailures(10);if e!=nil||len(tr)!=1||tr[0].Failures!=1{t.Fatalf("transient %+v %v",tr,e)}

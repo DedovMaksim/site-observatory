@@ -70,12 +70,18 @@
 </section>
 <section class="card" aria-labelledby="diagnostics-title">
   <div class="cardhead"><h2 id="diagnostics-title">Техническая диагностика</h2><span class="muted">SSL · DNS · SEO</span></div>
+  <form method="post" class="hosting-form" action="/monitors/{{.Monitor.ID}}/ssl">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <p>Проверка SSL-сертификата: <strong>{{if .SSLDiagnosticsDisabled}}отключена{{else}}включена{{end}}</strong></p>
+    <p class="muted">Управляет отдельной диагностикой сертификата и предупреждениями. Проверка безопасности HTTPS-соединений остаётся включённой.</p>
+    <button type="submit" name="ssl_enabled" value="{{if .SSLDiagnosticsDisabled}}1{{else}}0{{end}}">{{if .SSLDiagnosticsDisabled}}Включить проверку SSL{{else}}Отключить проверку SSL{{end}}</button>
+  </form>
   {{if .HasDiagnostic}}
     <p class="muted diagnostic-timestamp">Последняя диагностика: {{.Diagnostic.CheckedAt}} (UTC) · Обновляется примерно раз в час</p>
     <div class="diagnostic-grid">
       <section>
-        <div class="diagnostic-heading"><h3>SSL / TLS</h3><span class="diagnostic-value">{{.Diagnostic.TLSStatus}}</span></div>
-        {{if .Diagnostic.TLSExpiry}}
+        <div class="diagnostic-heading"><h3>SSL / TLS</h3><span class="diagnostic-value">{{if .SSLDiagnosticsDisabled}}Отключена{{else}}{{.Diagnostic.TLSStatus}}{{end}}</span></div>
+        {{if .SSLDiagnosticsDisabled}}<p class="muted">Диагностика сертификата отключена.</p>{{else if .Diagnostic.TLSExpiry}}
           <dl class="diagnostic-facts"><dt>Действителен до</dt><dd>{{.Diagnostic.TLSExpiry}}</dd><dt>Осталось</dt><dd>{{.Diagnostic.TLSDays}} дн.</dd></dl>
         {{else}}<p class="muted">Нет данных о сертификате</p>{{end}}
       </section>
