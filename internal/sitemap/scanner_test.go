@@ -51,3 +51,16 @@ func TestRejectInvalidRoot(t *testing.T){
  _,err:=scanner.Scan(context.Background(),base,base+"/sitemap.xml")
  if err==nil{t.Fatal("expected invalid root")}
 }
+
+func TestSitemapUnicodePaths(t *testing.T){
+ scanner,base:=setupScanner(t,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){fmt.Fprint(w,`<urlset><url><loc>https://example.com/тест</loc></url><url><loc>https://example.com/%D1%82%D0%B5%D1%81%D1%82</loc></url><url><loc>https://example.com/a%2Fb</loc></url></urlset>`)}))
+ result,e:=scanner.Scan(context.Background(),base,"")
+ if e!=nil{t.Fatal(e)}
+ if len(result.URLs)!=2||result.URLs[0]!=base+"/%D1%82%D0%B5%D1%81%D1%82"||result.URLs[1]!=base+"/a%2Fb"{t.Fatalf("unexpected normalized URLs: %+v",result)}
+}
+func TestSitemapMalformedEscape(t *testing.T){
+ for _,path:=range []string{"/bad%ZZ","/page?q=%ZZ"}{
+  scanner,base:=setupScanner(t,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){fmt.Fprintf(w,`<urlset><url><loc>https://example.com%s</loc></url></urlset>`,path)}))
+  if _,e:=scanner.Scan(context.Background(),base,"");e==nil{t.Fatalf("accepted malformed escape: %s",path)}
+ }
+}
