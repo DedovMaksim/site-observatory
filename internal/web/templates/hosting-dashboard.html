@@ -250,7 +250,7 @@
 </details>
 {{$service := .}}
 {{if and (eq $profile.Account.Provider "reg.ru") (eq .Kind "shared")}}
-<details class="monitor-details hosting-details" {{if .RegruLink.RemoteID}}open{{end}}>
+<details class="monitor-details hosting-details" {{if or .RegruLink.RemoteID .RegruSuggested}}open{{end}}>
 <summary>Соответствие услуги REG.RU{{if .RegruLink.RemoteID}} — ID {{.RegruLink.RemoteID}}{{end}}</summary>
 {{if .RegruLink.RemoteID}}
 <p>Срок по API: {{if .RegruLink.Found}}{{hostingDate .RegruLink.Remote.ExpirationDate}}{{else}}—{{end}} {{if eq .RegruState "Актуальный срок"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">{{.RegruState}}</span>{{end}}</p>
@@ -259,12 +259,15 @@
 <button type="submit" class="danger" name="action" value="unlink">Удалить соответствие</button>
 </form>
 {{else}}<p class="muted">Соответствие не задано. Используется ручная дата.</p>{{end}}
+{{if .RegruSuggested}}
+<p>Найдено возможное соответствие: одна локальная услуга и одна услуга REG.RU. Проверьте данные перед подтверждением.</p>
+{{end}}
 {{if .RegruOptions}}
 <form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/regru-link">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}">
-<label>Услуга REG.RU <select name="remote_id" required><option value="">Выберите услугу</option>{{range .RegruOptions}}<option value="{{.RemoteID}}" {{if eq .RemoteID $service.RegruLink.RemoteID}}selected{{end}}>ID {{.RemoteID}} · {{.Domain}} · {{.Subtype}} · {{hostingDate .ExpirationDate}}</option>{{end}}</select></label>
+<label>Услуга REG.RU <select name="remote_id" required><option value="">Выберите услугу</option>{{range .RegruOptions}}<option value="{{.RemoteID}}" {{if or $service.RegruSuggested (eq .RemoteID $service.RegruLink.RemoteID)}}selected{{end}}>ID {{.RemoteID}} · {{.Domain}} · {{.Subtype}} · {{hostingDate .ExpirationDate}}</option>{{end}}</select></label>
 <p class="muted">Ручная дата и привязки сайтов не изменяются.</p>
-<button type="submit" class="primary" name="action" value="link">Сохранить соответствие</button>
+<button type="submit" class="primary" name="action" value="link">{{if .RegruSuggested}}Подтвердить соответствие{{else}}Сохранить соответствие{{end}}</button>
 </form>
 {{else}}<p class="muted">Нет доступных услуг в актуальном снимке REG.RU. Проверьте подключение и обновите данные.</p>{{end}}
 </details>
