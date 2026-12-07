@@ -241,3 +241,22 @@ func TestRegruUniqueSuggestion(t *testing.T){
  applyRegruLinks(&row,nil,now)
  if row.ProfileServices[0].RegruSuggested||row.ProfileServices[1].RegruSuggested{t.Fatal("ambiguous local suggestion")}
 }
+
+func TestRegruImportControls(t *testing.T){
+ row:=hostingSummary{Account:storage.HostingAccount{ID:1,Provider:"reg.ru",Name:"Test"},Billing:storage.HostingBilling{Connected:true},APIState:"Подключён",Regru:storage.RegruBilling{Currency:"RUR",Services:[]storage.RegruService{{RemoteID:"123",State:"A",Subtype:"Host-0-0420",ExpirationDate:"2028-07-06"}}}}
+ applyRegruLinks(&row,nil,time.Now())
+ row.SetupHint=hostingSetupHint(row)
+ if len(row.RegruImportOptions)!=1{t.Fatal("missing import option")}
+ tpl,e:=template.New("base").Funcs(pageTemplateFuncs()).ParseFS(assets,"templates/*.html");if e!=nil{t.Fatal(e)}
+ var out bytes.Buffer
+ if e=tpl.ExecuteTemplate(&out,"hosting-dashboard.html",view{HostingSummary:[]hostingSummary{row}});e!=nil{t.Fatal(e)}
+ for _,want:=range []string{"Добавить из API","Следующий шаг: добавьте полученные через API услуги.","Активна (A)","Не указан"}{if !strings.Contains(out.String(),want){t.Errorf("missing %q",want)}}
+ row.ProfileServices=[]hostingProfileService{{HostingService:storage.HostingService{ID:5,Kind:"shared"}}}
+ row.Services=1
+ applyRegruLinks(&row,nil,time.Now())
+ if len(row.RegruImportOptions)!=0||!row.ProfileServices[0].RegruSuggested{t.Fatal("must map existing local service instead")}
+ row.APIState="Данные устарели"
+ row.ProfileServices=nil
+ applyRegruLinks(&row,nil,time.Now())
+ if len(row.RegruImportOptions)!=0{t.Fatal("stale import option")}
+}
