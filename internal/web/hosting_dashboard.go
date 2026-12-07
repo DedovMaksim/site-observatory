@@ -47,6 +47,7 @@ type hostingProfileService struct {
  AvailableSites []hostingProfileSite
  RegruLink storage.RegruLink
  RegruOptions []storage.RegruService
+ RegruSuggested bool
  RegruDays int
  RegruState string
 }
@@ -524,6 +525,7 @@ func applyRegruLinks(row *hostingSummary,links []storage.RegruLink,now time.Time
   svc:=&row.ProfileServices[i]
   svc.RegruLink=byService[svc.ID]
   svc.RegruOptions=nil
+  svc.RegruSuggested=false
   svc.RegruState=""
   svc.RegruDays=0
   if svc.Kind!="shared"{continue}
@@ -545,6 +547,12 @@ func applyRegruLinks(row *hostingSummary,links []storage.RegruLink,now time.Time
     if owner:=used[remote.RemoteID];owner==0||owner==svc.ID{svc.RegruOptions=append(svc.RegruOptions,remote)}
    }
   }
+ }
+ // Suggest only a unique, unclaimed pair. The existing POST handler
+ // still validates ownership and freshness when the administrator confirms.
+ if row.Account.Provider=="reg.ru"&&row.Billing.Connected&&row.APIState=="Подключён"&&len(row.ProfileServices)==1&&len(row.Regru.Services)==1&&len(links)==0{
+  svc:=&row.ProfileServices[0]
+  svc.RegruSuggested=svc.Kind=="shared"&&len(svc.RegruOptions)==1
  }
 }
 func(s *Server) hostingRegruLink(w http.ResponseWriter,r *http.Request){
