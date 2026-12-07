@@ -112,8 +112,11 @@ func (s Scanner) Scan(ctx context.Context,siteURL,sitemapURL string)(Result,erro
     // never send HTTP requests to the listed pages.
     u,e:=validateURL(loc,host)
     if e!=nil{return Result{},fmt.Errorf("unsafe sitemap page URL: %w",e)}
-    if u.String()!=loc{return Result{},errors.New("invalid sitemap URL encoding")}
-    urls[loc]=true
+    // Accept valid IRIs in paths, normalize to the escaped URL used by HTTP.
+    // Host, scheme, port, userinfo and fragment restrictions remain in force.
+    // Reject malformed escapes in query strings as well as paths.
+    if _,e=url.QueryUnescape(u.RawQuery);e!=nil{return Result{},errors.New("invalid sitemap query encoding")}
+    urls[u.String()]=true
     if len(urls)>MaxURLs{return Result{},fmt.Errorf("URL limit exceeded (%d)",MaxURLs)}
    }
   case "sitemapindex":
