@@ -79,8 +79,10 @@ func hostFrom(raw string)(*url.URL,error){
  }
  return u,nil
 }
-func Run(ctx context.Context,raw string,timeout int) Report {
+func Run(ctx context.Context,raw string,timeout int) Report {return runWithSSL(ctx,raw,timeout,true)}
+func runWithSSL(ctx context.Context,raw string,timeout int,checkSSL bool) Report {
  r:=Report{CheckedAt:time.Now().UTC().Format(time.RFC3339),TLSStatus:"N/A",SEOStatus:"UNKNOWN"}
+ if !checkSSL{r.TLSStatus="DISABLED"}
  u,err:=hostFrom(raw)
  if err!=nil {r.Error=err.Error();return r}
  if timeout<1||timeout>60 {timeout=10}
@@ -93,7 +95,7 @@ func Run(ctx context.Context,raw string,timeout int) Report {
  sort.Strings(addresses)
  r.DNSSummary=strings.Join(addresses,", ")
  // TLS validation uses a direct public IP with the original hostname as SNI.
- if u.Scheme=="https" {
+ if checkSSL&&u.Scheme=="https" {
   port:=u.Port();if port=="" {port="443"}
   d:=net.Dialer{Timeout:time.Duration(timeout)*time.Second}
   connection,e:=tls.DialWithDialer(&d,"tcp",net.JoinHostPort(ips[0].String(),port),&tls.Config{ServerName:host,MinVersion:tls.VersionTLS12})
