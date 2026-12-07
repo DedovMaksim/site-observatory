@@ -10,6 +10,7 @@ import (
  "strconv"
  "strings"
  "example.com/site-observatory/internal/hosting"
+ "example.com/site-observatory/internal/storage"
 )
 
 func(s *Server) loadHosting(v *view){
@@ -24,6 +25,13 @@ func(s *Server) loadHosting(v *view){
  v.HostingAPIAvailable=s.Hosting!=nil
  for i:=range v.HostingBindings{b:=&v.HostingBindings[i]; if b.Account.Provider=="beget" {billing,e:=s.DB.HostingBilling(b.Account.ID);if e==nil{b.Billing=billing}else if !errors.Is(e,sql.ErrNoRows){v.HostingError="Не удалось загрузить данные API"}}}
  for i:=range v.HostingBindings{b:=&v.HostingBindings[i];if b.Account.Provider=="spaceweb"{billing,e:=s.DB.SpaceWebBilling(b.Account.ID);if e==nil{b.SpaceWeb=billing;b.Billing=billing.HostingBilling}else if !errors.Is(e,sql.ErrNoRows){v.HostingError="Не удалось загрузить данные SpaceWeb API"}}}
+ for i:=range v.HostingBindings{
+  binding:=&v.HostingBindings[i]
+  if binding.Account.Provider=="reg.ru"{
+   if e:=s.loadRegruBinding(binding,now);e!=nil{v.HostingError="Не удалось загрузить данные REG.RU API"}
+  }
+  binding.APIState=hostingBindingAPIState(binding.Billing,now)
+ }
  v.HostingOptions,err=s.DB.HostingServices()
  if err!=nil {v.HostingError="Не удалось загрузить список услуг";return}
  linked:=make(map[int64]bool)
@@ -68,4 +76,37 @@ func resolveHostingProvider(value,custom string)(string,error){
   if custom!=""&&len(custom)<=100{return custom,nil}
  }
  return "",errors.New("invalid hosting provider")
+}
+
+ // A connected account does not imply a known deadline for every local service.
+ // Resolve only the explicit remote ID and use the same snapshot for its data.
+func(s *Server) loadRegruBinding(b *storage.HostingBinding,now time.Time)error{
+ snapshot,e:=s.DB.RegruBilling(b.Account.ID)
+ if e!=nil&&!errors.Is(e,sql.ErrNoRows){return e}
+ links,e:=s.DB.RegruLinks(b.Account.ID)
+ if e!=nil{return e}
+ b.Billing=snapshot.HostingBilling
+ b.RegruCurrency=snapshot.Currency
+ if b.RegruCurrency=="RUR"||b.RegruCurrency=="RUB"{b.RegruCurrency="₽"}
+ for _,link:=range links{
+  if link.ServiceID!=b.Service.ID{continue}
+  b.RegruLink=storage.RegruLink{ServiceID:link.ServiceID,RemoteID:link.RemoteID}
+  for _,remote:=range snapshot.Services{
+   if remote.RemoteID!=link.RemoteID{continue}
+   b.RegruLink.Found=true
+   b.RegruLink.Remote=remote
+   b.RegruDate=storage.HostingService{ManualExpiry:remote.ExpirationDate}
+   b.RegruDate.Calculate(now)
+   break
+  }
+  break
+ }
+ return nil
+}
+func hostingBindingAPIState(b storage.HostingBilling,now time.Time)string{
+ if !b.Connected{return "API отключён"}
+ if b.LastError!=""{return "Ошибка синхронизации"}
+ checked,e:=time.Parse(time.RFC3339,b.CheckedAt)
+ if e!=nil||checked.After(now)||now.Sub(checked)>36*time.Hour{return "Данные устарели"}
+ return "Подключён"
 }
