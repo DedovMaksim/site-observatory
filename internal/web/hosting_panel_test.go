@@ -21,10 +21,10 @@ func TestHostingProviderPanel(t *testing.T){
  bonus *float64
  want,absent []string
  }{
- {"spaceweb",true,true,&zero,[]string{"17.12.2026","Бонусный баланс","20.12.2026","Автоматический через API","/hosting#hosting-account-1"},[]string{"Тариф Beget"}},
- {"spaceweb",false,false,nil,[]string{"Ручной","20.12.2026","/hosting#hosting-account-1"},nil},
- {"beget",true,false,nil,[]string{"Ручной","20.12.2026","/hosting#hosting-account-1"},nil},
- {"custom",true,false,nil,[]string{"Ручной","20.12.2026","/hosting#hosting-account-1"},nil},
+ {"spaceweb",true,true,&zero,[]string{"17.12.2026","Бонусный баланс","20.12.2026","Автоматический через API","/hosting#hosting-service-1"},[]string{"Тариф Beget"}},
+ {"spaceweb",false,false,nil,[]string{"Ручной","20.12.2026","/hosting#hosting-service-1"},nil},
+ {"beget",true,false,nil,[]string{"Ручной","20.12.2026","/hosting#hosting-service-1"},nil},
+ {"custom",true,false,nil,[]string{"Ручной","20.12.2026","/hosting#hosting-service-1"},nil},
  }{
  b:=storage.HostingBilling{Connected:tc.connected,Days:14}
  v:=view{CSRF:"test-csrf",HostingAPIAvailable:tc.available,HostingBindings:[]storage.HostingBinding{{Account:storage.HostingAccount{ID:1,Provider:tc.provider,Name:"test",Login:"demo"},Service:storage.HostingService{ID:1,Kind:"shared",Name:"shared",ManualExpiry:"2026-12-20",HasDate:true,DaysLeft:17},Billing:b,SpaceWeb:storage.SpaceWebBilling{HostingBilling:b,BonusBalance:tc.bonus,Status:"test",BlockDate:"2026-12-17"}}}}
