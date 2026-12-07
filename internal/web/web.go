@@ -51,6 +51,7 @@ type view struct {
 	TokenConfigured, RelayEnabled bool
 	Diagnostic storage.Diagnostic
 	HasDiagnostic bool
+ SSLDiagnosticsDisabled bool
 	Problems []storage.DiagnosticProblem
 	Stats storage.UptimeStats
 	GraphPoints string
@@ -133,6 +134,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /monitors/new", s.require(s.newForm))
 	s.mux.HandleFunc("POST /monitors", s.require(s.create))
 	s.mux.HandleFunc("GET /monitors/{id}", s.require(s.detail))
+ s.mux.HandleFunc("POST /monitors/{id}/ssl", s.require(s.configureSSLDiagnostics))
  s.mux.HandleFunc("POST /monitors/{id}/hosting", s.require(s.hostingChange))
  s.mux.HandleFunc("POST /monitors/{id}/hosting/detect", s.require(s.hostingDetect))
 	s.mux.HandleFunc("GET /monitors/{id}/edit", s.require(s.editForm))
@@ -355,6 +357,7 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 	}
 	v := view{Title: m.Name, Monitor: m, Checks: checks, Incidents: incidents}
  for _,incident := range incidents { if incident.EndedAt == "" { v.ActiveIncidents++ } }
+ disabled,sslErr:=s.DB.SSLDiagnosticsDisabled(m.ID);if sslErr!=nil{http.Error(w,"Не удалось загрузить настройку SSL",500);return};v.SSLDiagnosticsDisabled=disabled
  if diag, err := s.DB.Diagnostic(m.ID); err == nil {v.Diagnostic=diag;v.HasDiagnostic=true}
  if stats, err := s.DB.Uptime(m.ID,time.Now().Add(-24*time.Hour)); err == nil {v.Stats=stats}
  if latencies,err:=s.DB.LastLatencies(m.ID,100);err==nil {v.GraphPoints=latencyGraph(latencies)}
@@ -461,4 +464,12 @@ func latencyGraph(series []int64)string {
 func hostingMoney(v *float64) string {
  if v == nil { return "Нет данных" }
  return fmt.Sprintf("%.2f ₽", *v)
+}
+
+func(s *Server) configureSSLDiagnostics(w http.ResponseWriter,r *http.Request){
+ m,ok:=s.fetch(w,r);if !ok{return}
+ value:=r.PostForm.Get("ssl_enabled")
+ if value!="0"&&value!="1"{http.Error(w,"Некорректная настройка SSL",400);return}
+ if e:=s.DB.SetSSLDiagnosticsDisabled(m.ID,value=="0");e!=nil{http.Error(w,"Не удалось сохранить настройку SSL",500);return}
+ http.Redirect(w,r,fmt.Sprintf("/monitors/%d#diagnostics-title",m.ID),303)
 }
