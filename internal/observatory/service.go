@@ -239,3 +239,22 @@ func(s *Service) Domains()([]Domain,error){
  for _,d:=range domains{out=append(out,Domain{Name:d.Domain,ExpiryDate:d.EffectiveDate,DaysRemaining:d.DaysLeft,Source:d.Source,HasExpiry:d.HasDate,LastChecked:d.LastChecked,LastError:d.LastError})}
  return out,nil
 }
+
+type IncidentPage struct{
+ PageInfo
+ Incidents []Incident `json:"incidents"`
+}
+func(s *Service) IncidentsPage(id int64,limit,offset int)(IncidentPage,error){
+ if limit<1||limit>1000||offset<0||offset>10000000{return IncidentPage{},errors.New("invalid pagination")}
+ if id!=0{if _,e:=s.DB.Monitor(id);e!=nil{return IncidentPage{},e}}
+ tx,e:=s.DB.Begin();if e!=nil{return IncidentPage{},e};defer tx.Rollback()
+ var total int
+ if e=tx.QueryRow("SELECT COUNT(*) FROM incidents WHERE (?=0 OR monitor_id=?)",id,id).Scan(&total);e!=nil{return IncidentPage{},e}
+ rows,e:=tx.Query("SELECT id,monitor_id,started_at,ended_at,reason FROM incidents WHERE (?=0 OR monitor_id=?) ORDER BY started_at DESC,id DESC LIMIT ? OFFSET ?",id,id,limit,offset)
+ if e!=nil{return IncidentPage{},e};defer rows.Close()
+ out:=[]Incident{}
+ for rows.Next(){var v Incident;if e=rows.Scan(&v.ID,&v.MonitorID,&v.StartedAt,&v.EndedAt,&v.Reason);e!=nil{return IncidentPage{},e};out=append(out,v)}
+ e=rows.Err();rows.Close();if e!=nil{return IncidentPage{},e}
+ if e=tx.Commit();e!=nil{return IncidentPage{},e}
+ return IncidentPage{PageInfo:pageInfo(total,limit,offset,len(out)),Incidents:out},nil
+}
