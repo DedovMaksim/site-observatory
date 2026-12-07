@@ -28,8 +28,10 @@ document.querySelectorAll('select[data-hosting-provider]').forEach(select=>{
  const profiles = [...document.querySelectorAll('details[data-hosting-profile]')];
  if(!profiles.length)return;
  const openTarget = ()=>{
-  const target=profiles.find(profile=>'#'+profile.id===location.hash);
-  if(target){target.open=true;target.scrollIntoView({block:'start'});}
+  const hash=location.hash.slice(1);
+  if(!/^hosting-(account|service)-[0-9]+$/.test(hash))return;
+  const target=document.getElementById(hash);
+  if(target){const profile=target.closest('details[data-hosting-profile]');if(profile)profile.open=true;target.scrollIntoView({block:'start'});}
  };
  document.querySelectorAll('a[href^="#hosting-account-"]').forEach(link=>{
   link.addEventListener('click',()=>{
