@@ -91,7 +91,33 @@ unset SO_API_KEY
 | GET | `/api/v1/domains` | Registration/renewal information |
 | GET | `/api/v1/monitors/{id}/seo-issues?limit=25` | Current page-level HTTP/SEO findings |
 
-Where supported, `limit` must be between 1 and 100. Never place a Bearer token in a URL. Network-facing use requires HTTPS and appropriate access controls and rate limiting.
+### Pagination and SEO filters (v0.9.11)
+
+All four REST list endpoints accept `limit` (1–1000) and `offset` (0–10000000). SEO findings default to 100 records; incidents default to 25. Monitor and domain lists retain their full-list legacy response when neither pagination parameter is supplied. With explicit pagination their default page size is 100.
+
+The original array keys (`issues`, `incidents`, `monitors`, `domains`) are preserved. Paginated responses also contain `total`, `limit`, `offset`, `returned`, `has_more`, and `next_offset` (null on the final page). Repeat the same filters and follow `next_offset` until `has_more` is false. SEO results are ordered by URL, incidents by start time and ID descending. Pagination reflects live data, not a frozen multi-request snapshot; changes between requests may affect membership.
+
+SEO filters are combined with AND and applied before SQL LIMIT/OFFSET:
+
+| Parameter | Values |
+| --- | --- |
+| canonical | missing, present, mismatch |
+| title | missing, present |
+| http_status | 100–599 or 0 for network failure |
+| noindex | true, false |
+
+Without SEO filters the endpoint returns the legacy set of findings. With filters it returns matching checked URLs still in the sitemap. Title/canonical filters require a successful 2xx response without a recorded request error; older stored results do not distinguish HTML from other successful content types. Description is not collected and its filter is explicitly unsupported.
+
+Examples (replace monitor ID and use the Bearer key as shown above):
+
+```bash
+curl -fsS -H "Authorization: Bearer ${SO_API_KEY}" \
+  'https://check.real-site.ru/api/v1/monitors/1/seo-issues?canonical=missing&limit=1000&offset=0'
+curl -fsS -H "Authorization: Bearer ${SO_API_KEY}" \
+  'https://check.real-site.ru/api/v1/monitors/1/seo-issues?canonical=missing&title=missing&limit=100'
+```
+
+Never place a Bearer token in a URL. Network-facing use requires HTTPS and appropriate access controls and rate limiting. The local MCP tool contract and the embedded recent checks/incidents in monitor detail are unchanged.
 
 ## MCP server v0.8 (local stdio)
 
