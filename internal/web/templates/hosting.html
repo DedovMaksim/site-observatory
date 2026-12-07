@@ -27,7 +27,7 @@
 {{if .Billing.Connected}}{{if eq .Account.Provider "beget"}}<dt>Тариф Beget</dt><dd>{{.Billing.Plan}}</dd>{{else if eq .Account.Provider "spaceweb"}}<dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd><dt>Прогнозируемая дата блокировки</dt><dd>{{hostingDate .SpaceWeb.BlockDate}}</dd><dt>Бонусный баланс</dt><dd>{{hostingMoney .SpaceWeb.BonusBalance}}</dd>{{end}}<dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} ₽</dd><dt>Дней до блокировки (на момент проверки)</dt><dd>{{.Billing.Days}}</dd><dt>Последняя успешная синхронизация</dt><dd>{{hostingTimestamp .Billing.CheckedAt}}</dd>{{if .Billing.LastError}}<dt>Состояние API</dt><dd class="down">{{.Billing.LastError}} · данные неактуальны</dd>{{else if eq .APIState "Данные устарели"}}<dt>Состояние API</dt><dd class="muted">Данные устарели — показан последний снимок</dd>{{end}}{{end}}
 {{end}}
 </dl>
-<p><a href="/hosting#hosting-account-{{.Account.ID}}">Открыть профиль хостинга →</a></p>
+<p><a href="/hosting#hosting-service-{{.Service.ID}}">Открыть профиль хостинга →</a></p>
 <form class="hosting-form" method="post" action="/monitors/{{$.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="action" value="unlink">
@@ -35,14 +35,14 @@
 <button class="danger" type="submit">Отвязать услугу</button>
 </form>
 </div>
-{{else}}<p class="muted">Хостинг не привязан.</p>{{end}}
+{{else}}<p class="muted">Хостинг не привязан. {{if not .HostingOptions}}<a href="/hosting#hosting-create-account">Создать профиль хостинга →</a>{{end}}</p>{{end}}
 {{if .HostingSuggested}}<p>Предполагаемый провайдер: <strong>{{.HostingSuggested}}</strong>. DNS не подтверждает размещение сайта.</p>{{else if eq .HostingDNS "cloudflare"}}<p>DNS обслуживает Cloudflare. Исходный хостинг неизвестен.</p>{{end}}
 <form class="hosting-form" method="post" action="/monitors/{{.Monitor.ID}}/hosting/detect">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <button type="submit">Определить провайдера по DNS</button>
 </form>
 {{if .HostingOptions}}
-<details class="monitor-details hosting-details"><summary>Привязать существующую услугу</summary>
+<details class="monitor-details hosting-details" {{if not .HostingBindings}}open{{end}}><summary>Привязать существующую услугу</summary>
 <form class="hosting-form" method="post" action="/monitors/{{.Monitor.ID}}/hosting">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="action" value="link">
