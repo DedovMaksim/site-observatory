@@ -71,6 +71,7 @@ type hostingSummary struct {
  APIState string
  Attention bool
  ProfileServices []hostingProfileService
+ Timeweb storage.TimewebBilling
  SpaceWeb storage.SpaceWebBilling
  Regru storage.RegruBilling
  RegruDeadline string
@@ -91,6 +92,7 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
  if err != nil { loc = time.UTC }
  now := time.Now().In(loc)
  v := view{Title:"Хостинги", HostingAccounts:accounts, HostingServiceCount:len(services),HostingAPIAvailable:s.Hosting!=nil}
+ if r.URL.Query().Get("api_error")=="timeweb"{v.HostingError="Не удалось выполнить операцию Timeweb API. Проверьте AppKey, токен и логин. Ручные сроки не изменены."}
  if r.URL.Query().Get("api_error")=="regru"{v.HostingError="Не удалось выполнить операцию REG.RU API. Проверьте логин, альтернативный пароль и разрешённый IP. Последние успешные данные сохранены."}
  if r.URL.Query().Get("api_error")=="spaceweb"{v.HostingError="Не удалось выполнить операцию SpaceWeb API. Проверьте реквизиты и доступность API. Ручные сроки не изменены."}
  if r.URL.Query().Get("api_error")=="beget"{v.HostingError="Не удалось выполнить операцию Beget API. Проверьте реквизиты и доступность API."}
@@ -127,7 +129,11 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    }
   }
   if err = s.DB.QueryRow("SELECT COUNT(DISTINCT m.monitor_id) FROM monitor_hosting m JOIN hosting_services s ON s.id=m.service_id WHERE s.account_id=?",a.ID).Scan(&row.Sites); err != nil { http.Error(w,"Не удалось загрузить связи хостинга",500); return }
-  if a.Provider == "spaceweb" {
+  if a.Provider == "timeweb" {
+   row.Timeweb,err=s.DB.TimewebBilling(a.ID)
+   row.Billing=row.Timeweb.HostingBilling
+   row.BlockDate=row.Timeweb.PlanExpiresDate
+  } else if a.Provider == "spaceweb" {
    var sw storage.SpaceWebBilling
    sw, err = s.DB.SpaceWebBilling(a.ID)
    row.Billing, row.BlockDate = sw.HostingBilling, sw.BlockDate
@@ -601,7 +607,7 @@ func(s *Server) hostingRegruImport(w http.ResponseWriter,r *http.Request,aid int
  }
 }
 func hostingSetupHint(row hostingSummary)string{
- api:=row.Account.Provider=="reg.ru"||row.Account.Provider=="beget"||row.Account.Provider=="spaceweb"
+ api:=row.Account.Provider=="reg.ru"||row.Account.Provider=="beget"||row.Account.Provider=="spaceweb"||row.Account.Provider=="timeweb"
  switch{
  case api&&!row.Billing.Connected:return "Следующий шаг: подключите API или используйте ручной срок."
  case api&&row.APIState!="Подключён":return "Следующий шаг: проверьте подключение и обновите данные API."
@@ -613,4 +619,37 @@ func hostingSetupHint(row hostingSummary)string{
  }
  if row.Sites==0{return "Следующий шаг: привяжите монитор сайта к услуге."}
  return ""
+}
+
+func(s *Server) hostingTimewebAPI(w http.ResponseWriter,r *http.Request){
+ aid,e:=id(r);if e!=nil||aid<=0{http.NotFound(w,r);return}
+ a,e:=s.DB.HostingAccountByID(aid)
+ if errors.Is(e,sql.ErrNoRows){http.NotFound(w,r);return}
+ if e!=nil{http.Error(w,"Не удалось загрузить аккаунт",500);return}
+ if a.Provider!="timeweb"{http.NotFound(w,r);return}
+ action:=r.PostForm.Get("action")
+ if action=="disconnect"{
+  if r.PostForm.Get("confirm")!="yes"{http.Error(w,"Подтвердите отключение API",400);return}
+  if s.Hosting!=nil{e=s.Hosting.Disconnect(aid)}else{e=s.DB.DisconnectHostingBilling(aid)}
+ }else{
+  if s.Hosting==nil{http.Error(w,"Интеграция недоступна",503);return}
+  key:=strings.TrimSpace(r.PostForm.Get("app_key"))
+  switch action{
+  case "connect","login":
+   if a.Login==""||key==""||len(key)>4096||strings.ContainsAny(key," \r\n\t"){http.Error(w,"Укажите логин профиля и корректный AppKey",400);return}
+   if action=="connect"{
+    token:=strings.TrimSpace(r.PostForm.Get("api_token"))
+    if token==""||len(token)>4096||strings.ContainsAny(token," \r\n\t"){http.Error(w,"Некорректный токен Timeweb",400);return}
+    e=s.Hosting.ConnectTimeweb(r.Context(),a,key,token)
+   }else{
+    password:=r.PostForm.Get("api_password")
+    if password==""||len(password)>1024{http.Error(w,"Укажите пароль Timeweb",400);return}
+    e=s.Hosting.ConnectTimewebLogin(r.Context(),a,key,password)
+   }
+  case "refresh":e=s.Hosting.RefreshTimeweb(r.Context(),aid)
+  default:http.Error(w,"Неизвестное действие",400);return
+  }
+ }
+ if e!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=timeweb#hosting-account-%d",aid),303);return}
+ http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
 }
