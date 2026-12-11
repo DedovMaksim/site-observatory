@@ -18,6 +18,10 @@ type regruClient interface {
  Account(context.Context,string,string)(hosting.RegruInfo,error)
 }
 
+type firstvdsClient interface {
+ Services(context.Context,string,string)([]hosting.FirstVDSService,error)
+}
+
 type Runner struct {
  db *storage.DB
  vault *hosting.Vault
@@ -25,6 +29,7 @@ type Runner struct {
  spaceweb *hosting.SpaceWeb
  timeweb *hosting.Timeweb
  regru regruClient
+ firstvds firstvdsClient
  mu sync.Mutex
 }
 func New(db *storage.DB,dir string)(*Runner,error){
@@ -34,7 +39,7 @@ func New(db *storage.DB,dir string)(*Runner,error){
   if count>0{return nil,errors.New("hosting.key missing; restore matching key from backup")}
  }else if e!=nil{return nil,e}
  v,e:=hosting.OpenVault(dir);if e!=nil{return nil,e}
- return &Runner{db:db,vault:v,api:hosting.NewBeget(),spaceweb:hosting.NewSpaceWeb(),timeweb:hosting.NewTimeweb(),regru:hosting.NewRegru()},nil
+ return &Runner{db:db,vault:v,api:hosting.NewBeget(),spaceweb:hosting.NewSpaceWeb(),timeweb:hosting.NewTimeweb(),regru:hosting.NewRegru(),firstvds:hosting.NewFirstVDS()},nil
 }
 func(r *Runner) Connect(ctx context.Context,a storage.HostingAccount,password string)error{
  if a.Provider!="beget"||a.Login==""{return errors.New("invalid Beget account")}
@@ -66,6 +71,7 @@ func(r *Runner) Run(ctx context.Context){
   tw,e:=r.db.DueTimewebAccounts(time.Now())
   if e==nil{for _,id:=range tw{if ctx.Err()!=nil{return};_ = r.RefreshTimeweb(ctx,id)}}
   r.refreshDueRegru(ctx,time.Now())
+  r.refreshDueFirstVDS(ctx,time.Now())
   select{case <-ctx.Done():return;case <-ticker.C:}
  }
 }
@@ -213,4 +219,60 @@ func(r *Runner) RefreshTimeweb(ctx context.Context,id int64)error{
  if ctx.Err()!=nil{return ctx.Err()}
  if e!=nil{_ = r.db.SaveTimewebRefresh(c,storage.TimewebBilling{},time.Now(),true);return e}
  return r.db.SaveTimewebRefresh(c,timewebSnapshot(info),time.Now(),false)
+}
+
+
+func firstvdsSnapshot(services []hosting.FirstVDSService)storage.FirstVDSBilling{
+ var b storage.FirstVDSBilling
+ if services==nil{return b}
+ b.Services=make([]storage.FirstVDSService,0,len(services))
+ for _,s:=range services{
+  b.Services=append(b.Services,storage.FirstVDSService{RemoteID:s.ID,Name:s.Name,Domain:s.Domain,IP:s.IP,Plan:s.Plan,Status:s.Status,StatusMessage:s.StatusMessage,Cost:s.Cost,ExpirationDate:s.ExpirationDate})
+ }
+ return b
+}
+func(r *Runner) ConnectFirstVDS(ctx context.Context,a storage.HostingAccount,password string)error{
+ if a.Provider!="firstvds"||a.Login==""||password==""{return errors.New("invalid FirstVDS account")}
+ r.mu.Lock();defer r.mu.Unlock()
+ if e:=ctx.Err();e!=nil{return e}
+ services,e:=r.firstvds.Services(ctx,a.Login,password);if e!=nil{return e}
+ if e=ctx.Err();e!=nil{return e}
+ cipher,e:=r.vault.Seal(a.ID,password);if e!=nil{return e}
+ return r.db.ConnectVerifiedFirstVDS(a,cipher,firstvdsSnapshot(services),time.Now())
+}
+func(r *Runner) RefreshFirstVDS(ctx context.Context,id int64)error{
+ r.mu.Lock();defer r.mu.Unlock()
+ return r.refreshFirstVDSLocked(ctx,id)
+}
+func(r *Runner) refreshFirstVDSLocked(ctx context.Context,id int64)error{
+ if e:=ctx.Err();e!=nil{return e}
+ c,e:=r.db.FirstVDSCredential(id);if e!=nil{return e}
+ fail:=func(err error)error{
+  if saveErr:=r.db.SaveFirstVDSRefresh(c,storage.FirstVDSBilling{},time.Now(),true);saveErr!=nil{return errors.Join(err,saveErr)}
+  return err
+ }
+ pass,e:=r.vault.Unseal(id,c.Ciphertext)
+ if e!=nil{return fail(errors.New("cannot decrypt FirstVDS credentials"))}
+ services,e:=r.firstvds.Services(ctx,c.Login,pass)
+ if ctx.Err()!=nil{return ctx.Err()}
+ if e!=nil{return fail(e)}
+ e=r.db.SaveFirstVDSRefresh(c,firstvdsSnapshot(services),time.Now(),false)
+ if e!=nil{return fail(e)}
+ return nil
+}
+func(r *Runner) DisconnectFirstVDS(a storage.HostingAccount)error{
+ r.mu.Lock();defer r.mu.Unlock()
+ return r.db.DisconnectVerifiedFirstVDS(a)
+}
+func(r *Runner) refreshDueFirstVDS(ctx context.Context,now time.Time){
+ if ctx.Err()!=nil{return}
+ ids,e:=r.db.DueFirstVDSAccounts(now);if e!=nil{return}
+ for _,id:=range ids{
+  if ctx.Err()!=nil{return}
+  r.mu.Lock()
+  var due int
+  e=r.db.QueryRow("SELECT COUNT(*) FROM hosting_billing b JOIN hosting_accounts a ON a.id=b.account_id JOIN hosting_firstvds_details x ON x.account_id=b.account_id WHERE a.provider='firstvds' AND b.account_id=? AND b.attempted_at<=?",id,now.UTC().Add(-24*time.Hour).Format(time.RFC3339)).Scan(&due)
+  if e==nil&&due==1&&ctx.Err()==nil{_ = r.refreshFirstVDSLocked(ctx,id)}
+  r.mu.Unlock()
+ }
 }
