@@ -65,6 +65,8 @@ func hostingExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpi
   out=append(out,x)
  }
  e=rows.Err();rows.Close();if e!=nil{return nil,e}
+ tw,e:=timewebExpiries(ctx,tx,now);if e!=nil{return nil,e}
+ out=append(out,tw...)
  regru,e:=regruExpiries(ctx,tx,now);if e!=nil{return nil,e}
  return append(out,regru...),nil
 }
@@ -81,22 +83,23 @@ func hostingReportLines(ctx context.Context,tx *sql.Tx,now time.Time)([]string,e
  e=tx.QueryRowContext(ctx,`SELECT (SELECT COUNT(*) FROM hosting_accounts),(SELECT COUNT(*) FROM hosting_services),(SELECT COUNT(DISTINCT monitor_id) FROM monitor_hosting)`).Scan(&accounts,&services,&sites)
  if e!=nil{return nil,e}
  type counts struct{ safe,warning,soon,critical,unknown int }
- var manual,api,spaceweb,regru counts
+ var manual,api,spaceweb,regru,timeweb counts
  var regruAccounts int
  if e=tx.QueryRowContext(ctx,`SELECT COUNT(*) FROM hosting_regru_details x JOIN hosting_accounts a ON a.id=x.account_id WHERE a.provider='reg.ru'`).Scan(&regruAccounts);e!=nil{return nil,e}
- apiAccounts,spacewebAccounts:=0,0
+ apiAccounts,spacewebAccounts,timewebAccounts:=0,0,0
  for _,v:=range values{
   c:=&manual
-  if v.Scope=="beget"{c=&api;apiAccounts++}else if v.Scope=="spaceweb"{c=&spaceweb;spacewebAccounts++}else if v.Scope=="regru"{c=&regru}else if v.Scope=="regru-account"{continue}
+  if v.Scope=="beget"{c=&api;apiAccounts++}else if v.Scope=="spaceweb"{c=&spaceweb;spacewebAccounts++}else if v.Scope=="timeweb"{c=&timeweb;timewebAccounts++}else if v.Scope=="regru"{c=&regru}else if v.Scope=="regru-account"{continue}
   switch{case !v.Known:c.unknown++;case v.Days>30:c.safe++;case v.Days>7:c.warning++;case v.Days>1:c.soon++;default:c.critical++}
  }
  lines=append(lines,fmt.Sprintf("Аккаунтов: %d · услуг: %d · сайтов: %d",accounts,services,sites),
  fmt.Sprintf("Аккаунтов с API Beget: %d",apiAccounts),
  fmt.Sprintf("Аккаунтов с API SpaceWeb: %d",spacewebAccounts),
  fmt.Sprintf("Аккаунтов с API REG.RU: %d",regruAccounts),
+ fmt.Sprintf("Аккаунтов с API Timeweb: %d",timewebAccounts),
  fmt.Sprintf("Ручные даты: указано %d из %d услуг",services-manual.unknown,services))
  summary:=func(name string,c counts)string{return fmt.Sprintf("%s: 🟢 >30: %d · 🟡 8–30: %d · 🟠 2–7: %d · 🔴 ≤1: %d · ⚪ нет данных: %d",name,c.safe,c.warning,c.soon,c.critical,c.unknown)}
- lines=append(lines,summary("Ручные сроки (услуги)",manual),summary("Прогноз Beget (аккаунты)",api),summary("Прогноз SpaceWeb (аккаунты)",spaceweb),summary("Сроки REG.RU (услуги API)",regru),"","Ближайшие сроки и проблемы:")
+ lines=append(lines,summary("Ручные сроки (услуги)",manual),summary("Прогноз Beget (аккаунты)",api),summary("Прогноз SpaceWeb (аккаунты)",spaceweb),summary("Сроки REG.RU (услуги API)",regru),summary("Остаток Timeweb (аккаунты)",timeweb),"","Ближайшие сроки и проблемы:")
 
  n:=0
  for _,v:=range values{
@@ -107,7 +110,7 @@ func hostingReportLines(ctx context.Context,tx *sql.Tx,now time.Time)([]string,e
   }
   if v.Days>30&&v.Scope!="spaceweb"{continue}
   label:=expiryLabel(v.Days)
-  if v.Scope=="beget"{label=fmt.Sprintf("прогноз Beget: %d дн. до блокировки (на момент проверки)",v.Days)}else if v.Scope=="spaceweb"{label=spaceWebExpiryLabel(v)}else{label+=" ("+notificationDate(v.Date)+")"}
+  if v.Scope=="beget"{label=fmt.Sprintf("прогноз Beget: %d дн. до блокировки (на момент проверки)",v.Days)}else if v.Scope=="spaceweb"{label=spaceWebExpiryLabel(v)}else if v.Scope=="timeweb"{label=timewebExpiryLabel(v)}else if v.Scope=="timeweb"{label=timewebExpiryLabel(v)}else{label+=" ("+notificationDate(v.Date)+")"}
   icon:=expiryIcon(v.Days);if v.Days>30{icon="🟢"}
   lines=append(lines,fmt.Sprintf("%s %s — %s; сайтов: %d",icon,v.Name,label,v.Count));n++
  }
@@ -128,9 +131,10 @@ func(d *DB) QueueHostingAlerts(ctx context.Context,now time.Time,relay bool)erro
   if !v.Known{continue}
   level:=hostingThreshold(v.Days)
   cycle:=v.Date
-  if v.Scope=="beget"||v.Scope=="spaceweb"{cycle="api"}
+  if v.Scope=="beget"||v.Scope=="spaceweb"||v.Scope=="timeweb"{cycle="api"}
   scope:=v.Scope
   if v.Scope=="regru"{scope="regru:"+v.RemoteID}
+  if v.Scope=="timeweb"&&v.Status=="blocked"{cycle="blocked"}
   var prevCycle string;var previous int
   e=tx.QueryRowContext(ctx,`SELECT cycle,level FROM hosting_alert_state WHERE scope=? AND entity_id=?`,scope,v.ID).Scan(&prevCycle,&previous)
   if e==sql.ErrNoRows{previous=31}else if e!=nil{return e}
@@ -191,4 +195,30 @@ func regruExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpiry
 func regruFresh(checked,lastError string,now time.Time)bool{
  stamp,e:=time.Parse(time.RFC3339,checked)
  return e==nil&&lastError==""&&!stamp.After(now)&&now.Sub(stamp)<=36*time.Hour
+}
+
+func timewebExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpiry,error){
+ rows,e:=tx.QueryContext(ctx,`SELECT a.id,a.name,b.balance,b.days,b.checked_at,b.last_error,x.plan_expires_date,x.blocked,COUNT(DISTINCT m.monitor_id)
+ FROM hosting_billing b JOIN hosting_accounts a ON a.id=b.account_id JOIN hosting_timeweb_details x ON x.account_id=b.account_id
+ LEFT JOIN hosting_services s ON s.account_id=a.id AND s.kind='shared' LEFT JOIN monitor_hosting m ON m.service_id=s.id
+ WHERE a.provider='timeweb' GROUP BY a.id ORDER BY a.id`)
+ if e!=nil{return nil,e};defer rows.Close()
+ out:=[]hostingExpiry{}
+ for rows.Next(){
+  var x hostingExpiry;var name,checked string;var blocked bool
+  if e=rows.Scan(&x.ID,&name,&x.Balance,&x.Days,&checked,&x.Error,&x.Date,&blocked,&x.Count);e!=nil{return nil,e}
+  x.Scope="timeweb";x.Name=fmt.Sprintf("Timeweb — %s (#%d)",name,x.ID)
+  if !regruFresh(checked,x.Error,now){
+   if x.Error==""{x.Error="Данные API устарели"}
+  }else{
+   x.Known=true
+   if blocked{x.Status="blocked";x.Days=min(x.Days,0)}
+  }
+  out=append(out,x)
+ }
+ return out,rows.Err()
+}
+func timewebExpiryLabel(v hostingExpiry)string{
+ if v.Status=="blocked"{return fmt.Sprintf("Аккаунт Timeweb заблокирован; баланс %.2f ₽",v.Balance)}
+ return fmt.Sprintf("Остаток оплаты Timeweb: %d дн. (на момент проверки); баланс %.2f ₽",v.Days,v.Balance)
 }
