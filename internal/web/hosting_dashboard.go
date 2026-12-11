@@ -72,6 +72,8 @@ type hostingSummary struct {
  Attention bool
  ProfileServices []hostingProfileService
  FirstVDS storage.FirstVDSBilling
+ FirstVDSDeadline string
+ FirstVDSDays int
  Timeweb storage.TimewebBilling
  SpaceWeb storage.SpaceWebBilling
  Regru storage.RegruBilling
@@ -134,6 +136,10 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
   if a.Provider == "firstvds" {
    row.FirstVDS,err=s.DB.FirstVDSBilling(a.ID)
    row.Billing=storage.HostingBilling{Connected:row.FirstVDS.Connected,CheckedAt:row.FirstVDS.CheckedAt,LastError:row.FirstVDS.LastError}
+   for _,remote:=range row.FirstVDS.Services{
+    if remote.ExpirationDate!=""&&(row.FirstVDSDeadline==""||remote.ExpirationDate<row.FirstVDSDeadline){row.FirstVDSDeadline=remote.ExpirationDate}
+   }
+   if row.FirstVDSDeadline!=""{deadline:=storage.HostingService{ManualExpiry:row.FirstVDSDeadline};deadline.Calculate(now);row.FirstVDSDays=deadline.DaysLeft}
   } else if a.Provider == "timeweb" {
    row.Timeweb,err=s.DB.TimewebBilling(a.ID)
    row.Billing=row.Timeweb.HostingBilling
@@ -162,7 +168,7 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    case parseErr != nil || checked.After(now) || now.Sub(checked)>36*time.Hour: row.APIState = "Данные устарели"; row.Attention = true
    default:
     row.APIState = "Подключён"
-    if a.Provider=="timeweb"&&row.Timeweb.Blocked{row.Attention=true}else if a.Provider=="reg.ru"{if row.RegruDeadline!=""&&row.RegruDays<=30{row.Attention=true}}else if a.Provider!="firstvds" && row.Billing.Days <= 30 { row.Attention = true }
+    if a.Provider=="timeweb"&&row.Timeweb.Blocked{row.Attention=true}else if a.Provider=="reg.ru"{if row.RegruDeadline!=""&&row.RegruDays<=30{row.Attention=true}}else if a.Provider=="firstvds"{if row.FirstVDSDeadline!=""&&row.FirstVDSDays<=30{row.Attention=true}}else if row.Billing.Days <= 30 { row.Attention = true }
    }
   }
   if a.Provider=="reg.ru" {
@@ -382,6 +388,7 @@ func hostingNearestDays(row hostingSummary)(int,bool){
  if row.Billing.Connected&&row.APIState=="Подключён"{
   apiDays,apiKnown:=row.Billing.Days,row.Account.Provider!="firstvds"
   if row.Account.Provider=="reg.ru"{apiDays,apiKnown=row.RegruDays,row.RegruDeadline!=""}
+  if row.Account.Provider=="firstvds"{apiDays,apiKnown=row.FirstVDSDays,row.FirstVDSDeadline!=""}
   if row.Account.Provider=="timeweb"&&row.Timeweb.Blocked{apiDays=min(apiDays,0)}
   if apiKnown&&(!known||apiDays<days){days,known=apiDays,true}
  }
