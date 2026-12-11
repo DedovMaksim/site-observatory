@@ -105,12 +105,12 @@
 <summary>Редактировать профиль</summary>
 <form method="post" action="/hosting/accounts/{{.Account.ID}}/edit" class="hosting-form">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
-{{if or .Billing.Connected .RegruHasLinks}}
+{{if or .Billing.Connected .RegruHasLinks .FirstVDSHasLinks}}
 <label>Провайдер <input value="{{hostingProvider .Account.Provider}}" readonly></label>
 <input type="hidden" name="provider" value="{{.Account.Provider}}">
 <label>Название аккаунта <input name="account" value="{{.Account.Name}}" maxlength="150" required></label>
 <label>Логин <input name="login" value="{{.Account.Login}}" readonly></label>
-<p class="muted">Для изменения провайдера или логина отключите API и удалите соответствия REG.RU (если есть). Название можно изменить независимо.</p>
+<p class="muted">Для изменения провайдера или логина отключите API и удалите соответствия услуг (если есть). Название можно изменить независимо.</p>
 {{else}}
 <label>Провайдер <select name="provider" data-hosting-provider required>
 <option value="beget" {{if eq .Account.Provider "beget"}}selected{{end}}>Beget</option>
@@ -175,6 +175,14 @@
 </table></div>
 <p class="muted">Стоимость и статус отображаются по данным провайдера. Список API не создаёт локальные услуги автоматически.</p>
 </section>
+{{end}}
+{{if .FirstVDSImportOptions}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/firstvds-link">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Добавить готовый сервер FirstVDS <select name="remote_id" required><option value="">Выберите сервер</option>{{range .FirstVDSImportOptions}}<option value="{{.RemoteID}}">ID {{.RemoteID}} · {{.Name}} · {{.IP}} · {{hostingDate .ExpirationDate}}</option>{{end}}</select></label>
+<p class="muted">Создаёт только локальную услугу, не заказывает сервер у провайдера.</p>
+<button class="primary" type="submit" name="action" value="import">Добавить из API</button>
+</form>
 {{end}}
 {{if eq .Account.Provider "firstvds"}}
 <details class="monitor-details hosting-details">
@@ -340,13 +348,33 @@
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="service_id" value="{{.ID}}">
 <label>Название услуги <input name="service" value="{{.Name}}" maxlength="150" required></label>
-{{if .RegruLink.RemoteID}}<label>Тип услуги <input value="Виртуальный хостинг" readonly></label><input type="hidden" name="kind" value="shared"><p class="muted">Для изменения типа удалите соответствие REG.RU.</p>{{else}}<label>Тип услуги <select name="kind"><option value="shared" {{if eq .Kind "shared"}}selected{{end}}>Виртуальный хостинг</option><option value="vps" {{if eq .Kind "vps"}}selected{{end}}>VPS / VDS</option><option value="dedicated" {{if eq .Kind "dedicated"}}selected{{end}}>Выделенный сервер</option><option value="other" {{if eq .Kind "other"}}selected{{end}}>Другая услуга</option></select></label>{{end}}
+{{if .FirstVDSLink.RemoteID}}<label>Тип услуги <input value="VPS / VDS" readonly></label><input type="hidden" name="kind" value="vps"><p class="muted">Для изменения типа удалите соответствие FirstVDS.</p>{{else if .RegruLink.RemoteID}}<label>Тип услуги <input value="Виртуальный хостинг" readonly></label><input type="hidden" name="kind" value="shared"><p class="muted">Для изменения типа удалите соответствие REG.RU.</p>{{else}}<label>Тип услуги <select name="kind"><option value="shared" {{if eq .Kind "shared"}}selected{{end}}>Виртуальный хостинг</option><option value="vps" {{if eq .Kind "vps"}}selected{{end}}>VPS / VDS</option><option value="dedicated" {{if eq .Kind "dedicated"}}selected{{end}}>Выделенный сервер</option><option value="other" {{if eq .Kind "other"}}selected{{end}}>Другая услуга</option></select></label>{{end}}
 <label>Ручная дата оплаты <input type="date" name="expiry" value="{{.ManualExpiry}}"></label>
 <p class="muted">Очистите дату и сохраните, чтобы убрать ручной срок оплаты.</p>
 <button class="primary" type="submit">Сохранить услугу</button>
 </form>
 </details>
 {{$service := .}}
+{{if and (eq $profile.Account.Provider "firstvds") (eq .Kind "vps")}}
+<details class="monitor-details hosting-details" {{if .FirstVDSLink.RemoteID}}open{{end}}>
+<summary>Соответствие сервера FirstVDS{{if .FirstVDSLink.RemoteID}} — ID {{.FirstVDSLink.RemoteID}}{{end}}</summary>
+{{if .FirstVDSLink.RemoteID}}
+<p>Срок по API: {{if .FirstVDSLink.Found}}{{hostingDate .FirstVDSLink.Remote.ExpirationDate}}{{else}}—{{end}} · {{.FirstVDSState}}</p>
+<form method="post" class="hosting-form" action="/hosting/accounts/{{.AccountID}}/firstvds-link">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}">
+<button type="submit" class="danger" name="action" value="unlink">Удалить соответствие</button>
+</form>
+{{else}}<p class="muted">Соответствие не задано. Используется ручная дата.</p>{{end}}
+{{if .FirstVDSOptions}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/firstvds-link">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}">
+<label>Сервер FirstVDS <select name="remote_id" required><option value="">Выберите сервер</option>{{range .FirstVDSOptions}}<option value="{{.RemoteID}}" {{if eq .RemoteID $service.FirstVDSLink.RemoteID}}selected{{end}}>ID {{.RemoteID}} · {{.Name}} · {{.IP}} · {{hostingDate .ExpirationDate}}</option>{{end}}</select></label>
+<p class="muted">Ручная дата и привязки сайтов не изменяются.</p>
+<button class="primary" type="submit" name="action" value="link">Сохранить соответствие</button>
+</form>
+{{else}}<p class="muted">Нет доступных серверов в актуальном снимке FirstVDS.</p>{{end}}
+</details>
+{{end}}
 {{if and (eq $profile.Account.Provider "reg.ru") (eq .Kind "shared")}}
 <details class="monitor-details hosting-details" {{if or .RegruLink.RemoteID .RegruSuggested}}open{{end}}>
 <summary>Соответствие услуги REG.RU{{if .RegruLink.RemoteID}} — ID {{.RegruLink.RemoteID}}{{end}}</summary>
