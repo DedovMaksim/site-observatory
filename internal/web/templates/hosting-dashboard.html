@@ -157,6 +157,34 @@
 {{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
 </details>
 {{end}}
+{{if eq .Account.Provider "firstvds"}}
+<details class="monitor-details hosting-details">
+<summary>Управление FirstVDS API{{if .FirstVDS.Connected}} — подключён{{end}}</summary>
+<p class="muted">Экспериментальная интеграция BILLmanager: только чтение списка VPS / VDS. Используйте отдельную техническую учётную запись с минимальными правами, если это поддерживается провайдером. Не отключайте защиту аккаунта ради мониторинга. Ручной режим доступен без API.</p>
+{{if $.HostingAPIAvailable}}
+{{if .Account.Login}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/firstvds">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Логин FirstVDS <input value="{{.Account.Login}}" readonly></label>
+<label>Пароль FirstVDS <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label>
+<p class="muted">Пароль сохраняется в зашифрованном виде для последующих запросов. Используйте доверенный экземпляр Site Observatory через HTTPS или локальный интерфейс. При необходимости разрешите исходящий IP сервера мониторинга в настройках API.</p>
+<button class="primary" type="submit" name="action" value="connect">{{if .FirstVDS.Connected}}Проверить и заменить реквизиты{{else}}Проверить и подключить{{end}}</button>
+</form>
+{{else}}<p class="muted">Укажите логин FirstVDS в настройках профиля или продолжайте в ручном режиме.</p>{{end}}
+{{if .FirstVDS.Connected}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/firstvds"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" name="action" value="refresh">Обновить данные</button></form>
+{{end}}
+{{else}}<p class="alert">Интеграция API недоступна на сервере. Ручной режим доступен.</p>{{end}}
+{{if .FirstVDS.Connected}}
+<form class="hosting-delete-form" method="post" action="/hosting/accounts/{{.Account.ID}}/firstvds">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="muted">Отключение удалит локальные реквизиты и снимок API, но сохранит услуги, ручные даты и привязки.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю отключение API.</label>
+<button class="danger" type="submit" name="action" value="disconnect">Отключить API</button>
+</form>
+{{end}}
+</details>
+{{end}}
 {{if eq .Account.Provider "timeweb"}}
 <details class="monitor-details hosting-details">
 <summary>Управление Timeweb API{{if .Billing.Connected}} — подключён{{end}}</summary>
