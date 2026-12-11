@@ -151,6 +151,40 @@
 {{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
 </details>
 {{end}}
+{{if eq .Account.Provider "timeweb"}}
+<details class="monitor-details hosting-details">
+<summary>Управление Timeweb API{{if .Billing.Connected}} — подключён{{end}}</summary>
+<p class="muted">Экспериментальная интеграция виртуального хостинга Timeweb, не Timeweb Cloud. AppKey запрашивается у поддержки. Если доступ получить не удаётся, используйте ручную дату оплаты услуги. Не отключайте защиту аккаунта ради мониторинга. <a href="https://timeweb.com/ru/docs/publichnyj-api-timeweb/metody-api-dlya-virtualnogo-hostinga/" target="_blank" rel="noopener noreferrer">Документация Timeweb</a>.</p>
+{{if $.HostingAPIAvailable}}
+{{if .Account.Login}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/timeweb">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>AppKey <input type="password" name="app_key" autocomplete="new-password" maxlength="4096" required></label>
+<label>Bearer-токен <input type="password" name="api_token" autocomplete="new-password" maxlength="4096" required></label>
+<button class="primary" type="submit" name="action" value="connect">Проверить и подключить токен</button>
+</form>
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/timeweb">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>AppKey <input type="password" name="app_key" autocomplete="new-password" maxlength="4096" required></label>
+<label>Пароль Timeweb <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label>
+<p class="muted">Используется логин профиля. Пароль нужен только для разового получения токена; сохраняются только зашифрованные AppKey и токен.</p>
+<button type="submit" name="action" value="login">Получить токен и подключить</button>
+</form>
+{{else}}<p class="muted">Укажите логин Timeweb в настройках профиля или продолжайте в ручном режиме.</p>{{end}}
+{{if .Billing.Connected}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/timeweb"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" name="action" value="refresh">Обновить данные</button></form>
+{{end}}
+{{else}}<p class="alert">Интеграция API недоступна на сервере. Ручной режим доступен.</p>{{end}}
+{{if .Billing.Connected}}
+<form class="hosting-delete-form" method="post" action="/hosting/accounts/{{.Account.ID}}/timeweb">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="muted">Отключение удалит локальные реквизиты и снимок API, но сохранит услуги, ручные даты и привязки. Токен у провайдера не отзывается.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю отключение API.</label>
+<button class="danger" type="submit" name="action" value="disconnect">Отключить API</button>
+</form>
+{{end}}
+</details>
+{{end}}
 {{if eq .Account.Provider "spaceweb"}}
 <details class="monitor-details hosting-details">
 <summary>Управление SpaceWeb API{{if .Billing.Connected}} — подключён{{end}}</summary>
