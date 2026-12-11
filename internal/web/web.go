@@ -150,6 +150,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /hosting/accounts/{id}/beget", s.require(s.hostingBegetAPI))
 	s.mux.HandleFunc("POST /hosting/accounts/{id}/spaceweb", s.require(s.hostingSpaceWebAPI))
  s.mux.HandleFunc("POST /hosting/accounts/{id}/timeweb", s.require(s.hostingTimewebAPI))
+ s.mux.HandleFunc("POST /hosting/accounts/{id}/firstvds", s.require(s.hostingFirstVDSAPI))
 	s.mux.HandleFunc("POST /hosting/accounts/{id}/regru", s.require(s.hostingRegruAPI))
  s.mux.HandleFunc("POST /hosting/accounts/{id}/regru-link", s.require(s.hostingRegruLink))
 	s.mux.HandleFunc("POST /hosting/accounts/{id}/matches", s.require(s.hostingDashboardMatches))
