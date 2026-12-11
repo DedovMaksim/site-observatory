@@ -25,6 +25,7 @@ type HostingBinding struct {
 	Account HostingAccount
 	Service HostingService
  Billing HostingBilling
+ Timeweb TimewebBilling
  SpaceWeb SpaceWebBilling
  RegruLink RegruLink
  RegruCurrency string
@@ -62,6 +63,13 @@ func (d *DB) MigrateHosting() error {
  bonus_balance REAL,
  account_status TEXT NOT NULL,
  block_date TEXT NOT NULL
+ );
+ CREATE TABLE IF NOT EXISTS hosting_timeweb_details (
+ account_id INTEGER PRIMARY KEY REFERENCES hosting_billing(account_id) ON DELETE CASCADE,
+ available_balance REAL NOT NULL,
+ monthly_fee REAL NOT NULL,
+ plan_expires_date TEXT NOT NULL,
+ blocked INTEGER NOT NULL
  );
  CREATE TABLE IF NOT EXISTS hosting_regru_details (
  account_id INTEGER PRIMARY KEY REFERENCES hosting_billing(account_id) ON DELETE CASCADE,
@@ -259,7 +267,7 @@ func (d *DB) DeleteHostingAccount(aid int64) error {
  }
  for _,query := range []string{
   "DELETE FROM hosting_alert_state WHERE scope='manual' AND entity_id IN (SELECT id FROM hosting_services WHERE account_id=?)",
-  "DELETE FROM hosting_alert_state WHERE (scope IN ('beget','spaceweb') OR scope LIKE 'regru:%') AND entity_id=?",
+  "DELETE FROM hosting_alert_state WHERE (scope IN ('beget','spaceweb','timeweb') OR scope LIKE 'regru:%') AND entity_id=?",
   "DELETE FROM hosting_spaceweb_details WHERE account_id=?",
   "DELETE FROM hosting_billing WHERE account_id=?",
   "DELETE FROM hosting_services WHERE account_id=?",

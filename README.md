@@ -21,7 +21,7 @@ Site Observatory is a lightweight web application for monitoring the availabilit
 | **Sitemap.xml** | Supports sitemap indexes, nested XML and gzip; detects added/removed URLs and maintains change history |
 | **Robots.txt** | Watches availability and content changes; highlights potential root-disallow rules and sitemap-directive changes |
 | **Page SEO audit** | Optionally checks URLs from sitemap for HTTP status, HTML title, canonical and robots directives, with searchable and filtered reports |
-| **Hosting monitoring** | Dedicated hosting accounts and services dashboard, independent manual expiry tracking, encrypted Beget, SpaceWeb and experimental REG.RU integrations, site matching and Telegram reminders |
+| **Hosting monitoring** | Dedicated hosting accounts and services dashboard, independent manual expiry tracking, encrypted Beget, SpaceWeb and experimental REG.RU and Timeweb integrations, site matching and Telegram reminders |
 | **REST API** | Read-only JSON endpoints authenticated with separate Bearer API keys |
 | **MCP** | Local stdio server exposing six read-only tools for AI agents, including GitHub Copilot in VS Code |
 
@@ -284,9 +284,9 @@ Telegram alerts use thresholds 30, 14, 7, 1 and 0 days, with durable deduplicati
 
 API passwords are encrypted with AES-256-GCM using a separate 32-byte `hosting.key` in DATA_DIR and account-specific authenticated data. Never share or commit keys, passwords or database backups. Use HTTPS for the admin panel. The backup script copies the SQLite snapshot and available timestamped session, Telegram and hosting keys. Restore matching files under their original names while the service is stopped, with service ownership and private permissions. If a hosting key is missing while stored credentials exist, the API runner is disabled; restore the matching key. Do not overwrite or regenerate it. Keep an offline backup before migration. Hosting tables are additive; validate migration and restoration on a database copy before deploying.
 
-Limitations: automatic monitoring supports Beget and SpaceWeb shared hosting and experimental REG.RU ISPmanager shared hosting; other providers and service types use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting dashboard is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
+Limitations: automatic monitoring supports Beget and SpaceWeb shared hosting, experimental Timeweb shared hosting and experimental REG.RU ISPmanager shared hosting; other providers and service types use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting dashboard is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
 
-### Quick setup: Beget, SpaceWeb and REG.RU
+### Quick setup: Beget, SpaceWeb, REG.RU and Timeweb
 
 These instructions apply to shared hosting, not cloud/VPS APIs. Use the trusted HTTPS admin panel (or local loopback for development). Create a separate profile for each provider account. You do not need to configure provider secrets in `.env`.
 
@@ -295,6 +295,7 @@ These instructions apply to shared hosting, not cloud/VPS APIs. Use the trusted 
 | Beget | Hosting account login + separate API password | Balance, plan, days to predicted blocking, site suggestions |
 | SpaceWeb | Login/password for one-time token acquisition, or an existing Bearer token | Balance, optional bonus balance, status, predicted blocking date, technical site suggestions |
 | REG.RU (experimental) | Account login + alternative API password + permitted outbound server IP | Balance, ISPmanager hosting service IDs and available expiration dates |
+| Timeweb (experimental) | Account login + AppKey + existing Bearer token, or one-time password authorization | Balance, available balance, monthly fee, plan expiration, remaining paid days and blocked status |
 
 #### 1. Beget
 
@@ -422,3 +423,25 @@ This combined release includes the experimental REG.RU integration from v0.9.7. 
 - Sitemap scanning accepts valid Unicode paths that Go escapes, retains same-host/port/SSRF restrictions, and rejects malformed percent escapes. Existing snapshots are retained; URL normalization can produce a one-time change for previously accepted differently represented URLs. The Micro-Bond live sitemap needs a deployment smoke test.
 
 Migration adds SSL preference and revision tables automatically. Preserve the SQLite database and matching hosting/session/Telegram secrets before updating. REG.RU has returned a real active service and expiry on a deployed account, but broader provider response compatibility remains experimental.
+
+
+### Timeweb (v0.9.12 Beta — experimental)
+
+This adapter targets the legacy virtual/shared hosting API, not Timeweb Cloud, VPS or VDS. Manual expiry tracking remains available without API access.
+
+1. Request an AppKey from Timeweb support and confirm the applicable authentication requirements. See the [official virtual hosting API documentation](https://timeweb.com/ru/docs/publichnyj-api-timeweb/metody-api-dlya-virtualnogo-hostinga/). Do not weaken account security to enable monitoring.
+2. Open **Хостинги**, create a Timeweb profile and enter the hosting account login.
+3. In **Управление Timeweb API**, enter AppKey and an existing Bearer token, or use AppKey and password for one-time token acquisition. Use HTTPS or trusted loopback access. The password is not persisted; the AppKey and token are encrypted together using the existing hosting vault.
+4. The adapter verifies the credentials using account status and finance endpoints before connecting. It reads only the required fields. Provider response bodies are not persisted or exposed in errors.
+5. Create or retain local shared hosting services and bind monitors manually. Automatic website discovery is not implemented for Timeweb.
+6. If API access is unavailable, enter a manual paid-until date on each local service. Manual dates are independent of API data and survive disconnection, credential replacement and failed synchronization.
+
+The dashboard displays balance, available balance, monthly fee, plan ID, plan expiration date, remaining paid days and blocked status. Remaining fractional days are rounded down; the plan expiration date and remaining paid days are distinct provider fields. API billing is account-level; monitor details use it only for shared hosting services.
+
+Refresh is attempted daily, or manually using **Обновить данные**. Failed requests preserve the previous successful snapshot; data older than 36 hours or marked with a synchronization error is not used for automatic expiry alerts. Replace expired credentials through the profile. Disconnecting removes local encrypted credentials and API snapshots, not provider tokens, manual dates, services or monitor bindings.
+
+Telegram alerts use remaining-day thresholds 30, 14, 7, 1 and 0, plus a blocked-account state. Persistent deduplication prevents repeated alerts in the same threshold cycle. The daily report includes Timeweb account counts, remaining-day buckets and synchronization problems. Manual reminders are independent and may overlap with API reminders. Balance is informational and does not by itself trigger a deadline alert.
+
+The additive SQLite migration creates `hosting_timeweb_details` linked to the existing billing table. Back up the database and matching `hosting.key` and other application secrets together before deployment.
+
+Tests cover mocked HTTP responses, safe errors, token acquisition, snapshot retention, credential replacement, manual fallback, disconnect, alert thresholds, blocked status and stale data. Live Timeweb compatibility, token lifetime/scope and actual Telegram delivery remain unverified. Keep manual reminders until a successful live-account smoke test. No independent security audit has been performed.

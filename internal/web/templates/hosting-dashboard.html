@@ -52,7 +52,7 @@
 <td><span class="domain-status {{.AttentionClass}}">{{.AttentionLabel}}</span></td>
 </tr>{{else}}<tr><td colspan="10" class="empty">{{if .HostingAccounts}}Нет подходящих аккаунтов{{else}}Нет аккаунтов{{end}}</td></tr>{{end}}</tbody></table></div>
 <p class="muted hosting-scroll-hint">На узком экране таблицу можно прокручивать по горизонтали.</p>
-<p class="muted">Ручная дата — ближайшая известная дата среди услуг. Баланс и дни API — на момент последней успешной синхронизации. Неактуальные данные не участвуют в оценке срока.</p>
+<p class="muted">Ручная дата — ближайшая известная дата среди услуг. Баланс и дни API — на момент последней успешной синхронизации. Для Timeweb дата окончания тарифа и остаток оплаченных дней — отдельные показатели. Неактуальные данные не участвуют в оценке срока.</p>
 </section>
 <section class="card"><div class="cardhead"><h2>Профили хостингов</h2><div><button type="button" data-hosting-expand>Развернуть все</button> <button type="button" data-hosting-collapse>Свернуть все</button></div></div>
 {{range .HostingSummary}}
@@ -76,13 +76,19 @@
 <dt>Ближайшая ручная дата оплаты</dt><dd>{{if .ManualDate}}{{hostingDate .ManualDate}} · <span class="domain-status {{hostingDaysClass .ManualDays}}">{{hostingDaysLabel .ManualDays}}</span>{{else}}Не указана{{end}}</dd>
 {{if .Billing.Connected}}
 <dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}</dd>
-{{if .Billing.Plan}}<dt>Тариф</dt><dd>{{.Billing.Plan}}</dd>{{end}}
+{{if .Billing.Plan}}<dt>{{if eq .Account.Provider "timeweb"}}ID тарифа{{else}}Тариф{{end}}</dt><dd>{{.Billing.Plan}}</dd>{{end}}
+{{if eq .Account.Provider "timeweb"}}
+<dt>Доступный баланс</dt><dd>{{printf "%.2f" .Timeweb.AvailableBalance}} ₽</dd>
+<dt>Стоимость месяца</dt><dd>{{printf "%.2f" .Timeweb.MonthlyFee}} ₽</dd>
+<dt>Дата окончания тарифа</dt><dd>{{hostingDate .Timeweb.PlanExpiresDate}}</dd>
+<dt>Статус аккаунта</dt><dd>{{if .Timeweb.Blocked}}<span class="down">Заблокирован</span>{{else}}Не заблокирован{{end}}</dd>
+{{end}}
 {{if eq .Account.Provider "spaceweb"}}
 <dt>Бонусный баланс</dt><dd>{{hostingMoney .SpaceWeb.BonusBalance}}</dd>
 <dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd>
 <dt>Прогноз блокировки</dt><dd>{{hostingDate .BlockDate}}</dd>
 {{end}}
-{{if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>Дней до блокировки на момент проверки</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
+{{if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>{{if eq .Account.Provider "timeweb"}}Остаток оплаченных дней (API){{else}}Дней до блокировки на момент проверки{{end}}</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
 {{end}}
 {{else}}<dt>Финансовые данные API</dt><dd>Нет данных</dd>{{end}}
 </dl>
@@ -149,6 +155,40 @@
 </form>
 {{end}}
 {{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
+</details>
+{{end}}
+{{if eq .Account.Provider "timeweb"}}
+<details class="monitor-details hosting-details">
+<summary>Управление Timeweb API{{if .Billing.Connected}} — подключён{{end}}</summary>
+<p class="muted">Экспериментальная интеграция виртуального хостинга Timeweb, не Timeweb Cloud. AppKey запрашивается у поддержки. Если доступ получить не удаётся, используйте ручную дату оплаты услуги. Не отключайте защиту аккаунта ради мониторинга. <a href="https://timeweb.com/ru/docs/publichnyj-api-timeweb/metody-api-dlya-virtualnogo-hostinga/" target="_blank" rel="noopener noreferrer">Документация Timeweb</a>.</p>
+{{if $.HostingAPIAvailable}}
+{{if .Account.Login}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/timeweb">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>AppKey <input type="password" name="app_key" autocomplete="new-password" maxlength="4096" required></label>
+<label>Bearer-токен <input type="password" name="api_token" autocomplete="new-password" maxlength="4096" required></label>
+<button class="primary" type="submit" name="action" value="connect">Проверить и подключить токен</button>
+</form>
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/timeweb">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>AppKey <input type="password" name="app_key" autocomplete="new-password" maxlength="4096" required></label>
+<label>Пароль Timeweb <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label>
+<p class="muted">Используется логин профиля. Пароль нужен только для разового получения токена; сохраняются только зашифрованные AppKey и токен.</p>
+<button type="submit" name="action" value="login">Получить токен и подключить</button>
+</form>
+{{else}}<p class="muted">Укажите логин Timeweb в настройках профиля или продолжайте в ручном режиме.</p>{{end}}
+{{if .Billing.Connected}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/timeweb"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" name="action" value="refresh">Обновить данные</button></form>
+{{end}}
+{{else}}<p class="alert">Интеграция API недоступна на сервере. Ручной режим доступен.</p>{{end}}
+{{if .Billing.Connected}}
+<form class="hosting-delete-form" method="post" action="/hosting/accounts/{{.Account.ID}}/timeweb">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="muted">Отключение удалит локальные реквизиты и снимок API, но сохранит услуги, ручные даты и привязки. Токен у провайдера не отзывается.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю отключение API.</label>
+<button class="danger" type="submit" name="action" value="disconnect">Отключить API</button>
+</form>
+{{end}}
 </details>
 {{end}}
 {{if eq .Account.Provider "spaceweb"}}

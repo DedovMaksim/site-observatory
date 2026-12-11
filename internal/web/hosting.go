@@ -27,6 +27,10 @@ func(s *Server) loadHosting(v *view){
  for i:=range v.HostingBindings{b:=&v.HostingBindings[i];if b.Account.Provider=="spaceweb"{billing,e:=s.DB.SpaceWebBilling(b.Account.ID);if e==nil{b.SpaceWeb=billing;b.Billing=billing.HostingBilling}else if !errors.Is(e,sql.ErrNoRows){v.HostingError="Не удалось загрузить данные SpaceWeb API"}}}
  for i:=range v.HostingBindings{
   binding:=&v.HostingBindings[i]
+  if binding.Account.Provider=="timeweb" && binding.Service.Kind=="shared"{
+   billing,e:=s.DB.TimewebBilling(binding.Account.ID)
+   if e==nil{binding.Timeweb=billing;binding.Billing=billing.HostingBilling}else if !errors.Is(e,sql.ErrNoRows){v.HostingError="Не удалось загрузить данные Timeweb API"}
+  }
   if binding.Account.Provider=="reg.ru"{
    if e:=s.loadRegruBinding(binding,now);e!=nil{v.HostingError="Не удалось загрузить данные REG.RU API"}
   }

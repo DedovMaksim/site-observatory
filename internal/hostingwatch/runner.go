@@ -2,6 +2,9 @@ package hostingwatch
 
 import (
  "context"
+ "encoding/json"
+ "math"
+ "strconv"
  "errors"
  "os"
  "path/filepath"
@@ -20,6 +23,7 @@ type Runner struct {
  vault *hosting.Vault
  api *hosting.Beget
  spaceweb *hosting.SpaceWeb
+ timeweb *hosting.Timeweb
  regru regruClient
  mu sync.Mutex
 }
@@ -30,7 +34,7 @@ func New(db *storage.DB,dir string)(*Runner,error){
   if count>0{return nil,errors.New("hosting.key missing; restore matching key from backup")}
  }else if e!=nil{return nil,e}
  v,e:=hosting.OpenVault(dir);if e!=nil{return nil,e}
- return &Runner{db:db,vault:v,api:hosting.NewBeget(),spaceweb:hosting.NewSpaceWeb(),regru:hosting.NewRegru()},nil
+ return &Runner{db:db,vault:v,api:hosting.NewBeget(),spaceweb:hosting.NewSpaceWeb(),timeweb:hosting.NewTimeweb(),regru:hosting.NewRegru()},nil
 }
 func(r *Runner) Connect(ctx context.Context,a storage.HostingAccount,password string)error{
  if a.Provider!="beget"||a.Login==""{return errors.New("invalid Beget account")}
@@ -59,6 +63,8 @@ func(r *Runner) Run(ctx context.Context){
   if e==nil{for _,id:=range ids{if ctx.Err()!=nil{return};_ = r.Refresh(ctx,id)}}
   sw,e:=r.db.DueSpaceWebAccounts(time.Now())
   if e==nil{for _,id:=range sw{if ctx.Err()!=nil{return};_ = r.RefreshSpaceWeb(ctx,id)}}
+  tw,e:=r.db.DueTimewebAccounts(time.Now())
+  if e==nil{for _,id:=range tw{if ctx.Err()!=nil{return};_ = r.RefreshTimeweb(ctx,id)}}
   r.refreshDueRegru(ctx,time.Now())
   select{case <-ctx.Done():return;case <-ticker.C:}
  }
@@ -172,4 +178,39 @@ func(r *Runner) refreshDueRegru(ctx context.Context,now time.Time){
   if e==nil&&due==1&&ctx.Err()==nil{_ = r.refreshRegruLocked(ctx,id)}
   r.mu.Unlock()
  }
+}
+
+type timewebSecrets struct{
+ AppKey string
+ Token string
+}
+func timewebSnapshot(info hosting.TimewebInfo)storage.TimewebBilling{
+ return storage.TimewebBilling{HostingBilling:storage.HostingBilling{Plan:strconv.Itoa(info.PlanID),Balance:info.Balance,Days:int(math.Floor(info.DaysLeft))},AvailableBalance:info.AvailableBalance,MonthlyFee:info.MonthlyFee,PlanExpiresDate:info.PlanExpiresDate,Blocked:info.Blocked}
+}
+func(r *Runner) ConnectTimeweb(ctx context.Context,a storage.HostingAccount,appkey,token string)error{
+ if a.Provider!="timeweb"||a.Login==""{return errors.New("invalid Timeweb account")}
+ r.mu.Lock();defer r.mu.Unlock()
+ info,e:=r.timeweb.Account(ctx,a.Login,appkey,token);if e!=nil{return e}
+ raw,e:=json.Marshal(timewebSecrets{AppKey:appkey,Token:token});if e!=nil{return errors.New("cannot encode Timeweb credentials")}
+ cipher,e:=r.vault.Seal(a.ID,string(raw));if e!=nil{return e}
+ return r.db.ConnectVerifiedTimeweb(a,cipher,timewebSnapshot(info),time.Now())
+}
+func(r *Runner) ConnectTimewebLogin(ctx context.Context,a storage.HostingAccount,appkey,password string)error{
+ if a.Provider!="timeweb"||a.Login==""{return errors.New("invalid Timeweb account")}
+ token,e:=r.timeweb.GetToken(ctx,a.Login,password,appkey);if e!=nil{return e}
+ return r.ConnectTimeweb(ctx,a,appkey,token)
+}
+func(r *Runner) RefreshTimeweb(ctx context.Context,id int64)error{
+ r.mu.Lock();defer r.mu.Unlock()
+ c,e:=r.db.TimewebCredential(id);if e!=nil{return e}
+ raw,e:=r.vault.Unseal(id,c.Ciphertext)
+ var secrets timewebSecrets
+ if e!=nil||json.Unmarshal([]byte(raw),&secrets)!=nil{
+  _=r.db.SaveTimewebRefresh(c,storage.TimewebBilling{},time.Now(),true)
+  return errors.New("cannot decrypt Timeweb credentials")
+ }
+ info,e:=r.timeweb.Account(ctx,c.Login,secrets.AppKey,secrets.Token)
+ if ctx.Err()!=nil{return ctx.Err()}
+ if e!=nil{_ = r.db.SaveTimewebRefresh(c,storage.TimewebBilling{},time.Now(),true);return e}
+ return r.db.SaveTimewebRefresh(c,timewebSnapshot(info),time.Now(),false)
 }
