@@ -380,7 +380,7 @@ func readHostingFilter(r *http.Request,accounts []storage.HostingAccount) hostin
 func hostingNearestDays(row hostingSummary)(int,bool){
  days,known:=row.ManualDays,row.ManualDate!=""
  if row.Billing.Connected&&row.APIState=="Подключён"{
-  apiDays,apiKnown:=row.Billing.Days,true
+  apiDays,apiKnown:=row.Billing.Days,row.Account.Provider!="firstvds"
   if row.Account.Provider=="reg.ru"{apiDays,apiKnown=row.RegruDays,row.RegruDeadline!=""}
   if row.Account.Provider=="timeweb"&&row.Timeweb.Blocked{apiDays=min(apiDays,0)}
   if apiKnown&&(!known||apiDays<days){days,known=apiDays,true}
@@ -614,7 +614,7 @@ func(s *Server) hostingRegruImport(w http.ResponseWriter,r *http.Request,aid int
  }
 }
 func hostingSetupHint(row hostingSummary)string{
- api:=row.Account.Provider=="reg.ru"||row.Account.Provider=="beget"||row.Account.Provider=="spaceweb"||row.Account.Provider=="timeweb"
+ api:=row.Account.Provider=="reg.ru"||row.Account.Provider=="beget"||row.Account.Provider=="spaceweb"||row.Account.Provider=="timeweb"||row.Account.Provider=="firstvds"
  switch{
  case api&&!row.Billing.Connected:return "Следующий шаг: подключите API или используйте ручной срок."
  case api&&row.APIState!="Подключён":return "Следующий шаг: проверьте подключение и обновите данные API."
