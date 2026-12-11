@@ -21,7 +21,7 @@ Site Observatory is a lightweight web application for monitoring the availabilit
 | **Sitemap.xml** | Supports sitemap indexes, nested XML and gzip; detects added/removed URLs and maintains change history |
 | **Robots.txt** | Watches availability and content changes; highlights potential root-disallow rules and sitemap-directive changes |
 | **Page SEO audit** | Optionally checks URLs from sitemap for HTTP status, HTML title, canonical and robots directives, with searchable and filtered reports |
-| **Hosting monitoring** | Dedicated hosting accounts and services dashboard, independent manual expiry tracking, encrypted Beget, SpaceWeb and experimental REG.RU and Timeweb integrations, site matching and Telegram reminders |
+| **Hosting monitoring** | Dedicated hosting accounts and services dashboard, independent manual expiry tracking, encrypted Beget, SpaceWeb and experimental REG.RU, Timeweb and FirstVDS integrations, site matching and Telegram reminders |
 | **REST API** | Read-only JSON endpoints authenticated with separate Bearer API keys |
 | **MCP** | Local stdio server exposing six read-only tools for AI agents, including GitHub Copilot in VS Code |
 
@@ -284,7 +284,7 @@ Telegram alerts use thresholds 30, 14, 7, 1 and 0 days, with durable deduplicati
 
 API passwords are encrypted with AES-256-GCM using a separate 32-byte `hosting.key` in DATA_DIR and account-specific authenticated data. Never share or commit keys, passwords or database backups. Use HTTPS for the admin panel. The backup script copies the SQLite snapshot and available timestamped session, Telegram and hosting keys. Restore matching files under their original names while the service is stopped, with service ownership and private permissions. If a hosting key is missing while stored credentials exist, the API runner is disabled; restore the matching key. Do not overwrite or regenerate it. Keep an offline backup before migration. Hosting tables are additive; validate migration and restoration on a database copy before deploying.
 
-Limitations: automatic monitoring supports Beget and SpaceWeb shared hosting, experimental Timeweb shared hosting and experimental REG.RU ISPmanager shared hosting; other providers and service types use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting dashboard is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
+Limitations: automatic monitoring supports Beget and SpaceWeb shared hosting, experimental Timeweb shared hosting and experimental REG.RU ISPmanager shared hosting and experimental FirstVDS VPS/VDS; other providers and service types use manual dates. Live Beget compatibility, production migration/restore, and actual Telegram delivery require smoke tests. The hosting dashboard is currently in the web UI, not the public read-only REST/MCP interfaces. No independent security audit has been performed.
 
 ### Quick setup: Beget, SpaceWeb, REG.RU and Timeweb
 
@@ -445,3 +445,18 @@ Telegram alerts use remaining-day thresholds 30, 14, 7, 1 and 0, plus a blocked-
 The additive SQLite migration creates `hosting_timeweb_details` linked to the existing billing table. Back up the database and matching `hosting.key` and other application secrets together before deployment.
 
 Tests cover mocked HTTP responses, safe errors, token acquisition, snapshot retention, credential replacement, manual fallback, disconnect, alert thresholds, blocked status and stale data. Live Timeweb compatibility, token lifetime/scope and actual Telegram delivery remain unverified. Keep manual reminders until a successful live-account smoke test. No independent security audit has been performed.
+
+
+### FirstVDS (v0.9.13 Beta — experimental)
+
+The adapter reads the BILLmanager VDS list using HTTPS POST. It does not purchase, renew, restart or modify servers at the provider. Account balance is not implemented; cost and status are displayed as returned by the API, without assuming currency or billing period.
+
+1. In **Хостинги**, create a FirstVDS profile with the account login. Prefer a dedicated technical account with minimum permissions if supported. Check the provider's API access requirements and permitted outbound IP, if applicable. Do not weaken account protection.
+2. Open **Управление FirstVDS API**, enter the password and select **Проверить и подключить**. Use trusted HTTPS or loopback access. The password is encrypted using the existing hosting vault for subsequent authorization.
+3. Review the server list, IDs, IP addresses, tariff, cost, status and available expiry dates. Refresh manually if needed; automatic synchronization is scheduled every 24 hours per account. Failed refreshes preserve the last successful snapshot, and failed or older-than-36-hour snapshots are not used for automatic expiry alerts.
+4. Map existing local VPS/VDS services to remote IDs explicitly. If no unmapped local VPS/VDS remains, **Добавить из API** creates a local service and its mapping atomically. Bind monitors manually. Duplicate mappings are rejected. Disconnecting API preserves local services, manual dates, monitor bindings and mappings.
+5. The monitor detail uses a fresh mapped API expiry when available, otherwise the manual date. Manual and API alerts remain independent and may overlap.
+
+Telegram expiry thresholds are 30, 14, 7, 1 and 0 days per account and remote server ID, including unmapped remote servers. Daily reports include FirstVDS account counts, server expiry buckets and synchronization errors. Telegram transport is unchanged.
+
+Migration adds FirstVDS snapshot and mapping tables without replacing existing tables. Back up the SQLite database and matching hosting/session/Telegram keys before deployment. Tests use synthetic BILLmanager JSON responses and temporary SQLite databases, including malformed responses, credential isolation, mapping guards, snapshot retention and alert deduplication. Live endpoint/authentication, response fields, date semantics, actual delivery and browser acceptance remain unverified. Keep manual reminders until a real account smoke test confirms correct dates. No independent security audit has been performed.

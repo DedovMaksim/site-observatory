@@ -27,6 +27,8 @@ type HostingBinding struct {
  Billing HostingBilling
  Timeweb TimewebBilling
  SpaceWeb SpaceWebBilling
+ FirstVDSLink FirstVDSLink
+ FirstVDSDate HostingService
  RegruLink RegruLink
  RegruCurrency string
  RegruDate HostingService
@@ -71,6 +73,22 @@ func (d *DB) MigrateHosting() error {
  plan_expires_date TEXT NOT NULL,
  blocked INTEGER NOT NULL
  );
+ CREATE TABLE IF NOT EXISTS hosting_firstvds_details (
+ account_id INTEGER PRIMARY KEY REFERENCES hosting_billing(account_id) ON DELETE CASCADE
+ );
+ CREATE TABLE IF NOT EXISTS hosting_firstvds_services (
+ account_id INTEGER NOT NULL REFERENCES hosting_firstvds_details(account_id) ON DELETE CASCADE,
+ remote_id TEXT NOT NULL,
+ name TEXT NOT NULL,
+ domain TEXT NOT NULL,
+ ip TEXT NOT NULL,
+ plan TEXT NOT NULL,
+ status TEXT NOT NULL,
+ status_message TEXT NOT NULL,
+ cost TEXT NOT NULL,
+ expiration_date TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY(account_id,remote_id)
+ );
  CREATE TABLE IF NOT EXISTS hosting_regru_details (
  account_id INTEGER PRIMARY KEY REFERENCES hosting_billing(account_id) ON DELETE CASCADE,
  currency TEXT NOT NULL
@@ -84,6 +102,12 @@ func (d *DB) MigrateHosting() error {
  state TEXT NOT NULL,
  expiration_date TEXT NOT NULL DEFAULT '',
  PRIMARY KEY(account_id,remote_id)
+ );
+ CREATE TABLE IF NOT EXISTS hosting_firstvds_links (
+ service_id INTEGER PRIMARY KEY REFERENCES hosting_services(id) ON DELETE CASCADE,
+ account_id INTEGER NOT NULL REFERENCES hosting_accounts(id) ON DELETE CASCADE,
+ remote_id TEXT NOT NULL,
+ UNIQUE(account_id,remote_id)
  );
  CREATE TABLE IF NOT EXISTS hosting_regru_links (
  service_id INTEGER PRIMARY KEY REFERENCES hosting_services(id) ON DELETE CASCADE,
@@ -236,7 +260,7 @@ func (d *DB) UpdateHostingAccount(a HostingAccount) error {
  a.Login = strings.TrimSpace(a.Login)
  if a.ID <= 0 || a.Provider == "" || a.Name == "" || len(a.Provider)>100 || len(a.Name)>150 || len(a.Login)>150 { return errors.New("invalid hosting account") }
  // The guard is part of the UPDATE, not a separate check before the write.
- result, err := d.Exec(`UPDATE hosting_accounts SET provider=?,name=?,login=? WHERE id=? AND ((provider=? AND login=?) OR (NOT EXISTS (SELECT 1 FROM hosting_billing WHERE account_id=hosting_accounts.id) AND NOT EXISTS (SELECT 1 FROM hosting_regru_links WHERE account_id=hosting_accounts.id)))`,a.Provider,a.Name,a.Login,a.ID,a.Provider,a.Login)
+ result, err := d.Exec(`UPDATE hosting_accounts SET provider=?,name=?,login=? WHERE id=? AND ((provider=? AND login=?) OR (NOT EXISTS (SELECT 1 FROM hosting_billing WHERE account_id=hosting_accounts.id) AND NOT EXISTS (SELECT 1 FROM hosting_regru_links WHERE account_id=hosting_accounts.id) AND NOT EXISTS (SELECT 1 FROM hosting_firstvds_links WHERE account_id=hosting_accounts.id)))`,a.Provider,a.Name,a.Login,a.ID,a.Provider,a.Login)
  if err != nil { return err }
  n, err := result.RowsAffected()
  if err != nil { return err }
@@ -267,7 +291,7 @@ func (d *DB) DeleteHostingAccount(aid int64) error {
  }
  for _,query := range []string{
   "DELETE FROM hosting_alert_state WHERE scope='manual' AND entity_id IN (SELECT id FROM hosting_services WHERE account_id=?)",
-  "DELETE FROM hosting_alert_state WHERE (scope IN ('beget','spaceweb','timeweb') OR scope LIKE 'regru:%') AND entity_id=?",
+  "DELETE FROM hosting_alert_state WHERE (scope IN ('beget','spaceweb','timeweb') OR scope LIKE 'regru:%' OR scope LIKE 'firstvds:%') AND entity_id=?",
   "DELETE FROM hosting_spaceweb_details WHERE account_id=?",
   "DELETE FROM hosting_billing WHERE account_id=?",
   "DELETE FROM hosting_services WHERE account_id=?",
@@ -282,7 +306,7 @@ func (d *DB) UpdateHostingService(s HostingService) error {
  s.Name=strings.TrimSpace(s.Name)
  if s.ID<=0 || s.AccountID<=0 || s.Name=="" || len(s.Name)>150 || !ValidHostingDate(s.ManualExpiry) {return errors.New("invalid hosting service")}
  switch s.Kind {case "shared","vps","dedicated","other":default:return errors.New("invalid hosting kind")}
- result,err:=d.Exec(`UPDATE hosting_services SET name=?,kind=?,manual_expiry=? WHERE id=? AND account_id=? AND (?='shared' OR NOT EXISTS (SELECT 1 FROM hosting_regru_links WHERE service_id=hosting_services.id))`,s.Name,s.Kind,s.ManualExpiry,s.ID,s.AccountID,s.Kind)
+ result,err:=d.Exec(`UPDATE hosting_services SET name=?,kind=?,manual_expiry=? WHERE id=? AND account_id=? AND (?='shared' OR NOT EXISTS (SELECT 1 FROM hosting_regru_links WHERE service_id=hosting_services.id)) AND (?='vps' OR NOT EXISTS (SELECT 1 FROM hosting_firstvds_links WHERE service_id=hosting_services.id))`,s.Name,s.Kind,s.ManualExpiry,s.ID,s.AccountID,s.Kind,s.Kind)
  if err!=nil{return err}
  n,err:=result.RowsAffected();if err!=nil{return err};if n==0{return sql.ErrNoRows}
  return nil

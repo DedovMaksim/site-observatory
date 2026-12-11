@@ -44,10 +44,10 @@
 <thead><tr><th>Провайдер</th><th>Аккаунт</th><th>Услуги</th><th>Сайты</th><th>Баланс</th><th>Оплата до (вручную)</th><th>Срок (API)</th><th>Дней (API)</th><th>API</th><th>Внимание</th></tr></thead>
 <tbody>{{range .HostingSummary}}<tr>
 <td>{{hostingProvider .Account.Provider}}</td><td><a href="#hosting-account-{{.Account.ID}}">{{.Account.Name}}</a></td><td>{{.Services}}</td><td>{{.Sites}}</td>
-<td>{{if .Billing.Connected}}{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if eq .Account.Provider "firstvds"}}—{{else if .Billing.Connected}}{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
 <td>{{if .ManualDate}}{{hostingDate .ManualDate}}<small><span class="domain-status {{hostingDaysClass .ManualDays}}">{{hostingDaysLabel .ManualDays}}</span></small>{{else}}<span class="muted">—</span>{{end}}</td>
-<td>{{if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}{{else if .BlockDate}}{{hostingDate .BlockDate}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
-<td>{{if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if .Billing.Connected}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн.</span><small>Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if eq .Account.Provider "firstvds"}}{{if .FirstVDSDeadline}}{{hostingDate .FirstVDSDeadline}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}{{else if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}{{else if .BlockDate}}{{hostingDate .BlockDate}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if eq .Account.Provider "firstvds"}}{{if .FirstVDSDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .FirstVDSDays}}">{{hostingDaysLabel .FirstVDSDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if .Billing.Connected}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн.</span><small>Неактуально</small>{{end}}{{else}}—{{end}}</td>
 <td><span class="domain-status {{hostingAPIClass .APIState}}">{{.APIState}}</span>{{if .Billing.Connected}}<small>{{hostingTimestamp .Billing.CheckedAt}}</small>{{end}}</td>
 <td><span class="domain-status {{.AttentionClass}}">{{.AttentionLabel}}</span></td>
 </tr>{{else}}<tr><td colspan="10" class="empty">{{if .HostingAccounts}}Нет подходящих аккаунтов{{else}}Нет аккаунтов{{end}}</td></tr>{{end}}</tbody></table></div>
@@ -75,7 +75,7 @@
 <dl class="diagnostic-facts">
 <dt>Ближайшая ручная дата оплаты</dt><dd>{{if .ManualDate}}{{hostingDate .ManualDate}} · <span class="domain-status {{hostingDaysClass .ManualDays}}">{{hostingDaysLabel .ManualDays}}</span>{{else}}Не указана{{end}}</dd>
 {{if .Billing.Connected}}
-<dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}</dd>
+<dt>Баланс аккаунта</dt><dd>{{if eq .Account.Provider "firstvds"}}Нет данных{{else}}{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}{{end}}</dd>
 {{if .Billing.Plan}}<dt>{{if eq .Account.Provider "timeweb"}}ID тарифа{{else}}Тариф{{end}}</dt><dd>{{.Billing.Plan}}</dd>{{end}}
 {{if eq .Account.Provider "timeweb"}}
 <dt>Доступный баланс</dt><dd>{{printf "%.2f" .Timeweb.AvailableBalance}} ₽</dd>
@@ -88,7 +88,7 @@
 <dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd>
 <dt>Прогноз блокировки</dt><dd>{{hostingDate .BlockDate}}</dd>
 {{end}}
-{{if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>{{if eq .Account.Provider "timeweb"}}Остаток оплаченных дней (API){{else}}Дней до блокировки на момент проверки{{end}}</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
+{{if eq .Account.Provider "firstvds"}}<dt>Серверов FirstVDS по API</dt><dd>{{len .FirstVDS.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .FirstVDSDeadline}}{{hostingDate .FirstVDSDeadline}}{{if ne .APIState "Подключён"}} · неактуально{{end}}{{else}}Нет данных{{end}}</dd>{{else if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>{{if eq .Account.Provider "timeweb"}}Остаток оплаченных дней (API){{else}}Дней до блокировки на момент проверки{{end}}</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
 {{end}}
 {{else}}<dt>Финансовые данные API</dt><dd>Нет данных</dd>{{end}}
 </dl>
@@ -105,12 +105,12 @@
 <summary>Редактировать профиль</summary>
 <form method="post" action="/hosting/accounts/{{.Account.ID}}/edit" class="hosting-form">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
-{{if or .Billing.Connected .RegruHasLinks}}
+{{if or .Billing.Connected .RegruHasLinks .FirstVDSHasLinks}}
 <label>Провайдер <input value="{{hostingProvider .Account.Provider}}" readonly></label>
 <input type="hidden" name="provider" value="{{.Account.Provider}}">
 <label>Название аккаунта <input name="account" value="{{.Account.Name}}" maxlength="150" required></label>
 <label>Логин <input name="login" value="{{.Account.Login}}" readonly></label>
-<p class="muted">Для изменения провайдера или логина отключите API и удалите соответствия REG.RU (если есть). Название можно изменить независимо.</p>
+<p class="muted">Для изменения провайдера или логина отключите API и удалите соответствия услуг (если есть). Название можно изменить независимо.</p>
 {{else}}
 <label>Провайдер <select name="provider" data-hosting-provider required>
 <option value="beget" {{if eq .Account.Provider "beget"}}selected{{end}}>Beget</option>
@@ -155,6 +155,61 @@
 </form>
 {{end}}
 {{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
+</details>
+{{end}}
+{{if and (eq .Account.Provider "firstvds") .FirstVDS.Connected}}
+<section>
+<h3>Виртуальные серверы FirstVDS (API)</h3>
+{{if ne .APIState "Подключён"}}<p class="muted">Последний успешный снимок, данные неактуальны.</p>{{end}}
+<div class="table-wrap"><table>
+<thead><tr><th>ID</th><th>Название / домен</th><th>IP</th><th>Тариф</th><th>Статус</th><th>Стоимость</th><th>Оплачено до</th></tr></thead>
+<tbody>{{range .FirstVDS.Services}}<tr>
+<td>{{.RemoteID}}</td>
+<td>{{if .Name}}{{.Name}}{{else}}—{{end}}{{if .Domain}}<small>{{.Domain}}</small>{{end}}</td>
+<td>{{if .IP}}{{.IP}}{{else}}—{{end}}</td>
+<td>{{if .Plan}}{{.Plan}}{{else}}—{{end}}</td>
+<td>{{if .StatusMessage}}{{.StatusMessage}}{{else if .Status}}{{.Status}}{{else}}Нет данных{{end}}</td>
+<td>{{if .Cost}}{{.Cost}}{{else}}Нет данных{{end}}</td>
+<td>{{if .ExpirationDate}}{{hostingDate .ExpirationDate}}{{else}}Нет данных{{end}}</td>
+</tr>{{else}}<tr><td colspan="7" class="empty">API не вернул виртуальных серверов</td></tr>{{end}}</tbody>
+</table></div>
+<p class="muted">Стоимость и статус отображаются по данным провайдера. Список API не создаёт локальные услуги автоматически.</p>
+</section>
+{{end}}
+{{if .FirstVDSImportOptions}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/firstvds-link">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Добавить готовый сервер FirstVDS <select name="remote_id" required><option value="">Выберите сервер</option>{{range .FirstVDSImportOptions}}<option value="{{.RemoteID}}">ID {{.RemoteID}} · {{.Name}} · {{.IP}} · {{hostingDate .ExpirationDate}}</option>{{end}}</select></label>
+<p class="muted">Создаёт только локальную услугу, не заказывает сервер у провайдера.</p>
+<button class="primary" type="submit" name="action" value="import">Добавить из API</button>
+</form>
+{{end}}
+{{if eq .Account.Provider "firstvds"}}
+<details class="monitor-details hosting-details">
+<summary>Управление FirstVDS API{{if .FirstVDS.Connected}} — подключён{{end}}</summary>
+<p class="muted">Экспериментальная интеграция BILLmanager: только чтение списка VPS / VDS. Используйте отдельную техническую учётную запись с минимальными правами, если это поддерживается провайдером. Не отключайте защиту аккаунта ради мониторинга. Ручной режим доступен без API.</p>
+{{if $.HostingAPIAvailable}}
+{{if .Account.Login}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/firstvds">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Логин FirstVDS <input value="{{.Account.Login}}" readonly></label>
+<label>Пароль FirstVDS <input type="password" name="api_password" autocomplete="new-password" maxlength="1024" required></label>
+<p class="muted">Пароль сохраняется в зашифрованном виде для последующих запросов. Используйте доверенный экземпляр Site Observatory через HTTPS или локальный интерфейс. При необходимости разрешите исходящий IP сервера мониторинга в настройках API.</p>
+<button class="primary" type="submit" name="action" value="connect">{{if .FirstVDS.Connected}}Проверить и заменить реквизиты{{else}}Проверить и подключить{{end}}</button>
+</form>
+{{else}}<p class="muted">Укажите логин FirstVDS в настройках профиля или продолжайте в ручном режиме.</p>{{end}}
+{{if .FirstVDS.Connected}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/firstvds"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" name="action" value="refresh">Обновить данные</button></form>
+{{end}}
+{{else}}<p class="alert">Интеграция API недоступна на сервере. Ручной режим доступен.</p>{{end}}
+{{if .FirstVDS.Connected}}
+<form class="hosting-delete-form" method="post" action="/hosting/accounts/{{.Account.ID}}/firstvds">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="muted">Отключение удалит локальные реквизиты и снимок API, но сохранит услуги, ручные даты и привязки.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю отключение API.</label>
+<button class="danger" type="submit" name="action" value="disconnect">Отключить API</button>
+</form>
+{{end}}
 </details>
 {{end}}
 {{if eq .Account.Provider "timeweb"}}
@@ -293,13 +348,33 @@
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="service_id" value="{{.ID}}">
 <label>Название услуги <input name="service" value="{{.Name}}" maxlength="150" required></label>
-{{if .RegruLink.RemoteID}}<label>Тип услуги <input value="Виртуальный хостинг" readonly></label><input type="hidden" name="kind" value="shared"><p class="muted">Для изменения типа удалите соответствие REG.RU.</p>{{else}}<label>Тип услуги <select name="kind"><option value="shared" {{if eq .Kind "shared"}}selected{{end}}>Виртуальный хостинг</option><option value="vps" {{if eq .Kind "vps"}}selected{{end}}>VPS / VDS</option><option value="dedicated" {{if eq .Kind "dedicated"}}selected{{end}}>Выделенный сервер</option><option value="other" {{if eq .Kind "other"}}selected{{end}}>Другая услуга</option></select></label>{{end}}
+{{if .FirstVDSLink.RemoteID}}<label>Тип услуги <input value="VPS / VDS" readonly></label><input type="hidden" name="kind" value="vps"><p class="muted">Для изменения типа удалите соответствие FirstVDS.</p>{{else if .RegruLink.RemoteID}}<label>Тип услуги <input value="Виртуальный хостинг" readonly></label><input type="hidden" name="kind" value="shared"><p class="muted">Для изменения типа удалите соответствие REG.RU.</p>{{else}}<label>Тип услуги <select name="kind"><option value="shared" {{if eq .Kind "shared"}}selected{{end}}>Виртуальный хостинг</option><option value="vps" {{if eq .Kind "vps"}}selected{{end}}>VPS / VDS</option><option value="dedicated" {{if eq .Kind "dedicated"}}selected{{end}}>Выделенный сервер</option><option value="other" {{if eq .Kind "other"}}selected{{end}}>Другая услуга</option></select></label>{{end}}
 <label>Ручная дата оплаты <input type="date" name="expiry" value="{{.ManualExpiry}}"></label>
 <p class="muted">Очистите дату и сохраните, чтобы убрать ручной срок оплаты.</p>
 <button class="primary" type="submit">Сохранить услугу</button>
 </form>
 </details>
 {{$service := .}}
+{{if and (eq $profile.Account.Provider "firstvds") (eq .Kind "vps")}}
+<details class="monitor-details hosting-details" {{if .FirstVDSLink.RemoteID}}open{{end}}>
+<summary>Соответствие сервера FirstVDS{{if .FirstVDSLink.RemoteID}} — ID {{.FirstVDSLink.RemoteID}}{{end}}</summary>
+{{if .FirstVDSLink.RemoteID}}
+<p>Срок по API: {{if .FirstVDSLink.Found}}{{hostingDate .FirstVDSLink.Remote.ExpirationDate}}{{else}}—{{end}} · {{.FirstVDSState}}</p>
+<form method="post" class="hosting-form" action="/hosting/accounts/{{.AccountID}}/firstvds-link">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}">
+<button type="submit" class="danger" name="action" value="unlink">Удалить соответствие</button>
+</form>
+{{else}}<p class="muted">Соответствие не задано. Используется ручная дата.</p>{{end}}
+{{if .FirstVDSOptions}}
+<form class="hosting-form" method="post" action="/hosting/accounts/{{.AccountID}}/firstvds-link">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="service_id" value="{{.ID}}">
+<label>Сервер FirstVDS <select name="remote_id" required><option value="">Выберите сервер</option>{{range .FirstVDSOptions}}<option value="{{.RemoteID}}" {{if eq .RemoteID $service.FirstVDSLink.RemoteID}}selected{{end}}>ID {{.RemoteID}} · {{.Name}} · {{.IP}} · {{hostingDate .ExpirationDate}}</option>{{end}}</select></label>
+<p class="muted">Ручная дата и привязки сайтов не изменяются.</p>
+<button class="primary" type="submit" name="action" value="link">Сохранить соответствие</button>
+</form>
+{{else}}<p class="muted">Нет доступных серверов в актуальном снимке FirstVDS.</p>{{end}}
+</details>
+{{end}}
 {{if and (eq $profile.Account.Provider "reg.ru") (eq .Kind "shared")}}
 <details class="monitor-details hosting-details" {{if or .RegruLink.RemoteID .RegruSuggested}}open{{end}}>
 <summary>Соответствие услуги REG.RU{{if .RegruLink.RemoteID}} — ID {{.RegruLink.RemoteID}}{{end}}</summary>
