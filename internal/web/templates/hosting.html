@@ -8,7 +8,15 @@
 <dt>Провайдер</dt><dd>{{hostingProvider .Account.Provider}}</dd>
 <dt>Аккаунт</dt><dd>{{.Account.Name}}{{if .Account.Login}} ({{.Account.Login}}){{end}} · #{{.Account.ID}}</dd>
 <dt>Услуга</dt><dd>{{.Service.Name}} · {{hostingKind .Service.Kind}}</dd>
-{{if eq .Account.Provider "reg.ru"}}
+{{if eq .Account.Provider "firstvds"}}
+<dt>Оплачен до</dt><dd>{{if and (eq .APIState "Подключён") .FirstVDSLink.Found .FirstVDSDate.HasDate}}{{hostingDate .FirstVDSDate.ManualExpiry}} · <span class="domain-status {{hostingDaysClass .FirstVDSDate.DaysLeft}}">{{hostingDaysLabel .FirstVDSDate.DaysLeft}}</span>{{else if .Service.HasDate}}{{hostingDate .Service.ManualExpiry}} · <span class="domain-status {{hostingDaysClass .Service.DaysLeft}}">{{hostingDaysLabel .Service.DaysLeft}}</span>{{else}}Не указано{{end}}</dd>
+<dt>Источник даты</dt><dd>{{if and (eq .APIState "Подключён") .FirstVDSLink.Found .FirstVDSDate.HasDate}}FirstVDS API{{else if .Service.HasDate}}Вручную{{else}}Нет данных{{end}}</dd>
+{{if .Service.HasDate}}<dt>Ручная дата оплаты</dt><dd>{{hostingDate .Service.ManualExpiry}}</dd>{{end}}
+<dt>Соответствие FirstVDS</dt><dd>{{if .FirstVDSLink.RemoteID}}ID {{.FirstVDSLink.RemoteID}}{{if .FirstVDSLink.Found}} · {{.FirstVDSLink.Remote.Name}} · {{.FirstVDSLink.Remote.IP}}{{else if eq .APIState "Подключён"}} · Сервер отсутствует в API{{end}}{{else}}Не задано{{end}}</dd>
+<dt>Состояние API</dt><dd>{{.APIState}}{{if and (eq .APIState "Подключён") .FirstVDSLink.Found (not .FirstVDSDate.HasDate)}} · Срок неизвестен{{end}}</dd>
+{{if .FirstVDSLink.Found}}<dt>Стоимость сервера</dt><dd>{{if .FirstVDSLink.Remote.Cost}}{{.FirstVDSLink.Remote.Cost}}{{else}}Нет данных{{end}}{{if ne .APIState "Подключён"}} · неактуально{{end}}</dd>{{end}}
+{{if .Billing.Connected}}<dt>Последняя успешная синхронизация</dt><dd>{{hostingTimestamp .Billing.CheckedAt}}</dd>{{end}}
+{{else if eq .Account.Provider "reg.ru"}}
 <dt>Оплачен до</dt><dd>{{if and (eq .APIState "Подключён") .RegruLink.Found .RegruDate.HasDate}}{{hostingDate .RegruDate.ManualExpiry}} · <span class="domain-status {{hostingDaysClass .RegruDate.DaysLeft}}">{{hostingDaysLabel .RegruDate.DaysLeft}}</span>{{else if .Service.HasDate}}{{hostingDate .Service.ManualExpiry}} · <span class="domain-status {{hostingDaysClass .Service.DaysLeft}}">{{hostingDaysLabel .Service.DaysLeft}}</span>{{else}}Не указано{{end}}</dd>
 <dt>Источник даты</dt><dd>{{if and (eq .APIState "Подключён") .RegruLink.Found .RegruDate.HasDate}}REG.RU API{{else if .Service.HasDate}}Вручную{{else}}Нет данных{{end}}</dd>
 <dt>Режим мониторинга</dt><dd>{{if and (eq .APIState "Подключён") .RegruLink.Found .RegruDate.HasDate}}Автоматический через API{{else}}Ручной{{end}}</dd>
