@@ -44,10 +44,10 @@
 <thead><tr><th>Провайдер</th><th>Аккаунт</th><th>Услуги</th><th>Сайты</th><th>Баланс</th><th>Оплата до (вручную)</th><th>Срок (API)</th><th>Дней (API)</th><th>API</th><th>Внимание</th></tr></thead>
 <tbody>{{range .HostingSummary}}<tr>
 <td>{{hostingProvider .Account.Provider}}</td><td><a href="#hosting-account-{{.Account.ID}}">{{.Account.Name}}</a></td><td>{{.Services}}</td><td>{{.Sites}}</td>
-<td>{{if .Billing.Connected}}{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if eq .Account.Provider "firstvds"}}—{{else if .Billing.Connected}}{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
 <td>{{if .ManualDate}}{{hostingDate .ManualDate}}<small><span class="domain-status {{hostingDaysClass .ManualDays}}">{{hostingDaysLabel .ManualDays}}</span></small>{{else}}<span class="muted">—</span>{{end}}</td>
 <td>{{if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}{{else if .BlockDate}}{{hostingDate .BlockDate}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
-<td>{{if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if .Billing.Connected}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн.</span><small>Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if eq .Account.Provider "firstvds"}}—{{else if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if .Billing.Connected}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн.</span><small>Неактуально</small>{{end}}{{else}}—{{end}}</td>
 <td><span class="domain-status {{hostingAPIClass .APIState}}">{{.APIState}}</span>{{if .Billing.Connected}}<small>{{hostingTimestamp .Billing.CheckedAt}}</small>{{end}}</td>
 <td><span class="domain-status {{.AttentionClass}}">{{.AttentionLabel}}</span></td>
 </tr>{{else}}<tr><td colspan="10" class="empty">{{if .HostingAccounts}}Нет подходящих аккаунтов{{else}}Нет аккаунтов{{end}}</td></tr>{{end}}</tbody></table></div>
@@ -75,7 +75,7 @@
 <dl class="diagnostic-facts">
 <dt>Ближайшая ручная дата оплаты</dt><dd>{{if .ManualDate}}{{hostingDate .ManualDate}} · <span class="domain-status {{hostingDaysClass .ManualDays}}">{{hostingDaysLabel .ManualDays}}</span>{{else}}Не указана{{end}}</dd>
 {{if .Billing.Connected}}
-<dt>Баланс аккаунта</dt><dd>{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}</dd>
+<dt>Баланс аккаунта</dt><dd>{{if eq .Account.Provider "firstvds"}}Нет данных{{else}}{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}{{end}}</dd>
 {{if .Billing.Plan}}<dt>{{if eq .Account.Provider "timeweb"}}ID тарифа{{else}}Тариф{{end}}</dt><dd>{{.Billing.Plan}}</dd>{{end}}
 {{if eq .Account.Provider "timeweb"}}
 <dt>Доступный баланс</dt><dd>{{printf "%.2f" .Timeweb.AvailableBalance}} ₽</dd>
@@ -88,7 +88,7 @@
 <dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd>
 <dt>Прогноз блокировки</dt><dd>{{hostingDate .BlockDate}}</dd>
 {{end}}
-{{if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>{{if eq .Account.Provider "timeweb"}}Остаток оплаченных дней (API){{else}}Дней до блокировки на момент проверки{{end}}</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
+{{if eq .Account.Provider "firstvds"}}<dt>Серверов FirstVDS по API</dt><dd>{{len .FirstVDS.Services}}</dd>{{else if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>{{if eq .Account.Provider "timeweb"}}Остаток оплаченных дней (API){{else}}Дней до блокировки на момент проверки{{end}}</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
 {{end}}
 {{else}}<dt>Финансовые данные API</dt><dd>Нет данных</dd>{{end}}
 </dl>
