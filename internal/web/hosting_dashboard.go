@@ -45,6 +45,9 @@ type hostingProfileService struct {
  KindLabel string
  Sites []hostingProfileSite
  AvailableSites []hostingProfileSite
+ FirstVDSLink storage.FirstVDSLink
+ FirstVDSOptions []storage.FirstVDSService
+ FirstVDSState string
  RegruLink storage.RegruLink
  RegruOptions []storage.RegruService
  RegruSuggested bool
@@ -74,6 +77,8 @@ type hostingSummary struct {
  FirstVDS storage.FirstVDSBilling
  FirstVDSDeadline string
  FirstVDSDays int
+ FirstVDSHasLinks bool
+ FirstVDSImportOptions []storage.FirstVDSService
  Timeweb storage.TimewebBilling
  SpaceWeb storage.SpaceWebBilling
  Regru storage.RegruBilling
@@ -176,6 +181,11 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    if linkErr!=nil{http.Error(w,"Не удалось загрузить соответствия REG.RU",500);return}
    applyRegruLinks(&row,links,now)
   }
+  if a.Provider=="firstvds"{
+   links,linkErr:=s.DB.FirstVDSLinks(a.ID)
+   if linkErr!=nil{http.Error(w,"Не удалось загрузить соответствия FirstVDS",500);return}
+   applyFirstVDSLinks(&row,links)
+  }
   row.SetupHint=hostingSetupHint(row)
   if row.Attention { v.HostingAttentionCount++ }
   v.HostingSummary = append(v.HostingSummary,row)
@@ -214,7 +224,7 @@ func (s *Server) hostingAccountEdit(w http.ResponseWriter, r *http.Request) {
  err = s.DB.UpdateHostingAccount(storage.HostingAccount{ID:aid,Provider:provider,Name:name,Login:login})
  switch {
  case errors.Is(err,sql.ErrNoRows): http.NotFound(w,r)
- case errors.Is(err,storage.ErrHostingIdentityLocked): http.Error(w,"Сначала отключите API и удалите соответствия REG.RU, чтобы изменить провайдера или логин. Название можно изменить без отключения.",http.StatusConflict)
+ case errors.Is(err,storage.ErrHostingIdentityLocked): http.Error(w,"Сначала отключите API и удалите соответствия услуг, чтобы изменить провайдера или логин. Название можно изменить без отключения.",http.StatusConflict)
  case err != nil: http.Error(w,"Не удалось обновить аккаунт хостинга",500)
  default: http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),http.StatusSeeOther)
  }
@@ -625,7 +635,7 @@ func hostingSetupHint(row hostingSummary)string{
  switch{
  case api&&!row.Billing.Connected:return "Следующий шаг: подключите API или используйте ручной срок."
  case api&&row.APIState!="Подключён":return "Следующий шаг: проверьте подключение и обновите данные API."
- case len(row.RegruImportOptions)>0:return "Следующий шаг: добавьте полученные через API услуги."
+ case len(row.RegruImportOptions)>0||len(row.FirstVDSImportOptions)>0:return "Следующий шаг: добавьте полученные через API услуги."
  case row.Services==0:return "Следующий шаг: добавьте услугу хостинга."
  }
  if row.Account.Provider=="reg.ru"&&row.Billing.Connected{
@@ -690,4 +700,61 @@ func(s *Server) hostingFirstVDSAPI(w http.ResponseWriter,r *http.Request){
  }
  if e!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=firstvds#hosting-account-%d",aid),303);return}
  http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
+}
+
+func applyFirstVDSLinks(row *hostingSummary,links []storage.FirstVDSLink){
+ row.FirstVDSHasLinks=len(links)>0
+ byService:=map[int64]storage.FirstVDSLink{}
+ used:=map[string]int64{}
+ remoteMap:=map[string]storage.FirstVDSService{}
+ for _,remote:=range row.FirstVDS.Services{remoteMap[remote.RemoteID]=remote}
+ for _,link:=range links{
+  link.Remote,link.Found=remoteMap[link.RemoteID]
+  byService[link.ServiceID]=link
+  used[link.RemoteID]=link.ServiceID
+ }
+ fresh:=row.FirstVDS.Connected&&row.APIState=="Подключён"
+ unmapped:=false
+ for i:=range row.ProfileServices{
+  svc:=&row.ProfileServices[i]
+  if svc.Kind!="vps"{continue}
+  svc.FirstVDSLink=byService[svc.ID]
+  if svc.FirstVDSLink.RemoteID==""{unmapped=true}else{
+   switch{
+   case !row.FirstVDS.Connected:svc.FirstVDSState="API отключён"
+   case !fresh:svc.FirstVDSState="Данные неактуальны"
+   case !svc.FirstVDSLink.Found:svc.FirstVDSState="Сервер отсутствует в API";row.Attention=true
+   case svc.FirstVDSLink.Remote.ExpirationDate=="":svc.FirstVDSState="Срок неизвестен"
+   default:svc.FirstVDSState="Актуальный срок"
+   }
+  }
+  if fresh{for _,remote:=range row.FirstVDS.Services{if owner:=used[remote.RemoteID];owner==0||owner==svc.ID{svc.FirstVDSOptions=append(svc.FirstVDSOptions,remote)}}}
+ }
+ if fresh&&!unmapped{for _,remote:=range row.FirstVDS.Services{if used[remote.RemoteID]==0{row.FirstVDSImportOptions=append(row.FirstVDSImportOptions,remote)}}}
+}
+func(s *Server) hostingFirstVDSLink(w http.ResponseWriter,r *http.Request){
+ aid,e:=id(r);if e!=nil||aid<=0{http.NotFound(w,r);return}
+ action:=r.PostForm.Get("action")
+ remote:=r.PostForm.Get("remote_id")
+ if (action=="link"||action=="import")&&(remote==""||len(remote)>20){http.Error(w,"Выберите сервер FirstVDS",400);return}
+ var sid int64
+ if action=="import"{
+  sid,e=s.DB.ImportFirstVDSService(aid,remote,time.Now())
+ }else{
+  sid,e=strconv.ParseInt(r.PostForm.Get("service_id"),10,64)
+  if e!=nil||sid<=0{http.Error(w,"Некорректная услуга",400);return}
+  switch action{
+  case "link":e=s.DB.SetFirstVDSLink(aid,sid,remote,time.Now())
+  case "unlink":e=s.DB.DeleteFirstVDSLink(aid,sid)
+  default:http.Error(w,"Неизвестное действие",400);return
+  }
+ }
+ switch{
+ case errors.Is(e,sql.ErrNoRows):http.NotFound(w,r)
+ case errors.Is(e,storage.ErrFirstVDSAlreadyLinked):http.Error(w,"Сервер FirstVDS уже связан с локальной услугой.",409)
+ case errors.Is(e,storage.ErrFirstVDSUnmappedLocal):http.Error(w,"Сначала сопоставьте существующие услуги VPS / VDS.",409)
+ case errors.Is(e,storage.ErrFirstVDSSnapshotStale):http.Error(w,"Обновите данные FirstVDS перед сопоставлением.",409)
+ case e!=nil:http.Error(w,"Не удалось сохранить соответствие FirstVDS",500)
+ default:http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-service-%d",sid),303)
+ }
 }
