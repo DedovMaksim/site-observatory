@@ -25,6 +25,7 @@ type HostingBinding struct {
 	Account HostingAccount
 	Service HostingService
  Billing HostingBilling
+ Timeweb TimewebBilling
  SpaceWeb SpaceWebBilling
  RegruLink RegruLink
  RegruCurrency string
