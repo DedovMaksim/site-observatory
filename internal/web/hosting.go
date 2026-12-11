@@ -31,6 +31,9 @@ func(s *Server) loadHosting(v *view){
    billing,e:=s.DB.TimewebBilling(binding.Account.ID)
    if e==nil{binding.Timeweb=billing;binding.Billing=billing.HostingBilling}else if !errors.Is(e,sql.ErrNoRows){v.HostingError="Не удалось загрузить данные Timeweb API"}
   }
+  if binding.Account.Provider=="firstvds"&&binding.Service.Kind=="vps"{
+   if e:=s.loadFirstVDSBinding(binding,now);e!=nil{v.HostingError="Не удалось загрузить данные FirstVDS API"}
+  }
   if binding.Account.Provider=="reg.ru"{
    if e:=s.loadRegruBinding(binding,now);e!=nil{v.HostingError="Не удалось загрузить данные REG.RU API"}
   }
@@ -113,4 +116,26 @@ func hostingBindingAPIState(b storage.HostingBilling,now time.Time)string{
  checked,e:=time.Parse(time.RFC3339,b.CheckedAt)
  if e!=nil||checked.After(now)||now.Sub(checked)>36*time.Hour{return "Данные устарели"}
  return "Подключён"
+}
+
+func(s *Server) loadFirstVDSBinding(b *storage.HostingBinding,now time.Time)error{
+ snapshot,e:=s.DB.FirstVDSBilling(b.Account.ID)
+ if e!=nil&&!errors.Is(e,sql.ErrNoRows){return e}
+ links,e:=s.DB.FirstVDSLinks(b.Account.ID)
+ if e!=nil{return e}
+ b.Billing=storage.HostingBilling{Connected:snapshot.Connected,CheckedAt:snapshot.CheckedAt,LastError:snapshot.LastError}
+ for _,link:=range links{
+  if link.ServiceID!=b.Service.ID{continue}
+  b.FirstVDSLink=storage.FirstVDSLink{ServiceID:link.ServiceID,RemoteID:link.RemoteID}
+  for _,remote:=range snapshot.Services{
+   if remote.RemoteID!=link.RemoteID{continue}
+   b.FirstVDSLink.Found=true
+   b.FirstVDSLink.Remote=remote
+   b.FirstVDSDate=storage.HostingService{ManualExpiry:remote.ExpirationDate}
+   b.FirstVDSDate.Calculate(now)
+   break
+  }
+  break
+ }
+ return nil
 }
