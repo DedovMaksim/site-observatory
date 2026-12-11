@@ -71,6 +71,22 @@ func (d *DB) MigrateHosting() error {
  plan_expires_date TEXT NOT NULL,
  blocked INTEGER NOT NULL
  );
+ CREATE TABLE IF NOT EXISTS hosting_firstvds_details (
+ account_id INTEGER PRIMARY KEY REFERENCES hosting_billing(account_id) ON DELETE CASCADE
+ );
+ CREATE TABLE IF NOT EXISTS hosting_firstvds_services (
+ account_id INTEGER NOT NULL REFERENCES hosting_firstvds_details(account_id) ON DELETE CASCADE,
+ remote_id TEXT NOT NULL,
+ name TEXT NOT NULL,
+ domain TEXT NOT NULL,
+ ip TEXT NOT NULL,
+ plan TEXT NOT NULL,
+ status TEXT NOT NULL,
+ status_message TEXT NOT NULL,
+ cost TEXT NOT NULL,
+ expiration_date TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY(account_id,remote_id)
+ );
  CREATE TABLE IF NOT EXISTS hosting_regru_details (
  account_id INTEGER PRIMARY KEY REFERENCES hosting_billing(account_id) ON DELETE CASCADE,
  currency TEXT NOT NULL
@@ -267,7 +283,7 @@ func (d *DB) DeleteHostingAccount(aid int64) error {
  }
  for _,query := range []string{
   "DELETE FROM hosting_alert_state WHERE scope='manual' AND entity_id IN (SELECT id FROM hosting_services WHERE account_id=?)",
-  "DELETE FROM hosting_alert_state WHERE (scope IN ('beget','spaceweb','timeweb') OR scope LIKE 'regru:%') AND entity_id=?",
+  "DELETE FROM hosting_alert_state WHERE (scope IN ('beget','spaceweb','timeweb') OR scope LIKE 'regru:%' OR scope LIKE 'firstvds:%') AND entity_id=?",
   "DELETE FROM hosting_spaceweb_details WHERE account_id=?",
   "DELETE FROM hosting_billing WHERE account_id=?",
   "DELETE FROM hosting_services WHERE account_id=?",
