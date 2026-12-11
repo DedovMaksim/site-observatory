@@ -157,7 +157,7 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    case parseErr != nil || checked.After(now) || now.Sub(checked)>36*time.Hour: row.APIState = "Данные устарели"; row.Attention = true
    default:
     row.APIState = "Подключён"
-    if a.Provider=="reg.ru"{if row.RegruDeadline!=""&&row.RegruDays<=30{row.Attention=true}}else if row.Billing.Days <= 30 { row.Attention = true }
+    if a.Provider=="timeweb"&&row.Timeweb.Blocked{row.Attention=true}else if a.Provider=="reg.ru"{if row.RegruDeadline!=""&&row.RegruDays<=30{row.Attention=true}}else if row.Billing.Days <= 30 { row.Attention = true }
    }
   }
   if a.Provider=="reg.ru" {
@@ -377,6 +377,7 @@ func hostingNearestDays(row hostingSummary)(int,bool){
  if row.Billing.Connected&&row.APIState=="Подключён"{
   apiDays,apiKnown:=row.Billing.Days,true
   if row.Account.Provider=="reg.ru"{apiDays,apiKnown=row.RegruDays,row.RegruDeadline!=""}
+  if row.Account.Provider=="timeweb"&&row.Timeweb.Blocked{apiDays=min(apiDays,0)}
   if apiKnown&&(!known||apiDays<days){days,known=apiDays,true}
  }
  return days,known
@@ -464,6 +465,7 @@ func (row hostingSummary) AttentionClass()string{
  return row.DeadlineClass()
 }
 func (row hostingSummary) AttentionLabel()string{
+ if row.Account.Provider=="timeweb"&&row.Billing.Connected&&row.APIState=="Подключён"&&row.Timeweb.Blocked{return "Аккаунт заблокирован"}
  if days,known:=hostingNearestDays(row);known&&days<0{return "Просрочено"}
  if days,known:=hostingNearestDays(row);known&&days<=7{return "Критический срок"}
  if row.APIState=="Ошибка синхронизации"{return "Ошибка API"}
