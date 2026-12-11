@@ -46,8 +46,8 @@
 <td>{{hostingProvider .Account.Provider}}</td><td><a href="#hosting-account-{{.Account.ID}}">{{.Account.Name}}</a></td><td>{{.Services}}</td><td>{{.Sites}}</td>
 <td>{{if eq .Account.Provider "firstvds"}}—{{else if .Billing.Connected}}{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
 <td>{{if .ManualDate}}{{hostingDate .ManualDate}}<small><span class="domain-status {{hostingDaysClass .ManualDays}}">{{hostingDaysLabel .ManualDays}}</span></small>{{else}}<span class="muted">—</span>{{end}}</td>
-<td>{{if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}{{else if .BlockDate}}{{hostingDate .BlockDate}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
-<td>{{if eq .Account.Provider "firstvds"}}—{{else if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if .Billing.Connected}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн.</span><small>Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if eq .Account.Provider "firstvds"}}{{if .FirstVDSDeadline}}{{hostingDate .FirstVDSDeadline}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}{{else if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}{{else if .BlockDate}}{{hostingDate .BlockDate}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if eq .Account.Provider "firstvds"}}{{if .FirstVDSDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .FirstVDSDays}}">{{hostingDaysLabel .FirstVDSDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if .Billing.Connected}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн.</span><small>Неактуально</small>{{end}}{{else}}—{{end}}</td>
 <td><span class="domain-status {{hostingAPIClass .APIState}}">{{.APIState}}</span>{{if .Billing.Connected}}<small>{{hostingTimestamp .Billing.CheckedAt}}</small>{{end}}</td>
 <td><span class="domain-status {{.AttentionClass}}">{{.AttentionLabel}}</span></td>
 </tr>{{else}}<tr><td colspan="10" class="empty">{{if .HostingAccounts}}Нет подходящих аккаунтов{{else}}Нет аккаунтов{{end}}</td></tr>{{end}}</tbody></table></div>
@@ -88,7 +88,7 @@
 <dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd>
 <dt>Прогноз блокировки</dt><dd>{{hostingDate .BlockDate}}</dd>
 {{end}}
-{{if eq .Account.Provider "firstvds"}}<dt>Серверов FirstVDS по API</dt><dd>{{len .FirstVDS.Services}}</dd>{{else if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>{{if eq .Account.Provider "timeweb"}}Остаток оплаченных дней (API){{else}}Дней до блокировки на момент проверки{{end}}</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
+{{if eq .Account.Provider "firstvds"}}<dt>Серверов FirstVDS по API</dt><dd>{{len .FirstVDS.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .FirstVDSDeadline}}{{hostingDate .FirstVDSDeadline}}{{if ne .APIState "Подключён"}} · неактуально{{end}}{{else}}Нет данных{{end}}</dd>{{else if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>{{if eq .Account.Provider "timeweb"}}Остаток оплаченных дней (API){{else}}Дней до блокировки на момент проверки{{end}}</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
 {{end}}
 {{else}}<dt>Финансовые данные API</dt><dd>Нет данных</dd>{{end}}
 </dl>
@@ -156,6 +156,25 @@
 {{end}}
 {{else}}<p class="alert">Интеграция API недоступна на сервере.</p>{{end}}
 </details>
+{{end}}
+{{if and (eq .Account.Provider "firstvds") .FirstVDS.Connected}}
+<section>
+<h3>Виртуальные серверы FirstVDS (API)</h3>
+{{if ne .APIState "Подключён"}}<p class="muted">Последний успешный снимок, данные неактуальны.</p>{{end}}
+<div class="table-wrap"><table>
+<thead><tr><th>ID</th><th>Название / домен</th><th>IP</th><th>Тариф</th><th>Статус</th><th>Стоимость</th><th>Оплачено до</th></tr></thead>
+<tbody>{{range .FirstVDS.Services}}<tr>
+<td>{{.RemoteID}}</td>
+<td>{{if .Name}}{{.Name}}{{else}}—{{end}}{{if .Domain}}<small>{{.Domain}}</small>{{end}}</td>
+<td>{{if .IP}}{{.IP}}{{else}}—{{end}}</td>
+<td>{{if .Plan}}{{.Plan}}{{else}}—{{end}}</td>
+<td>{{if .StatusMessage}}{{.StatusMessage}}{{else if .Status}}{{.Status}}{{else}}Нет данных{{end}}</td>
+<td>{{if .Cost}}{{.Cost}}{{else}}Нет данных{{end}}</td>
+<td>{{if .ExpirationDate}}{{hostingDate .ExpirationDate}}{{else}}Нет данных{{end}}</td>
+</tr>{{else}}<tr><td colspan="7" class="empty">API не вернул виртуальных серверов</td></tr>{{end}}</tbody>
+</table></div>
+<p class="muted">Стоимость и статус отображаются по данным провайдера. Список API не создаёт локальные услуги автоматически.</p>
+</section>
 {{end}}
 {{if eq .Account.Provider "firstvds"}}
 <details class="monitor-details hosting-details">
