@@ -460,3 +460,8 @@ The adapter reads the BILLmanager VDS list using HTTPS POST. It does not purchas
 Telegram expiry thresholds are 30, 14, 7, 1 and 0 days per account and remote server ID, including unmapped remote servers. Daily reports include FirstVDS account counts, server expiry buckets and synchronization errors. Telegram transport is unchanged.
 
 Migration adds FirstVDS snapshot and mapping tables without replacing existing tables. Back up the SQLite database and matching hosting/session/Telegram keys before deployment. Tests use synthetic BILLmanager JSON responses and temporary SQLite databases, including malformed responses, credential isolation, mapping guards, snapshot retention and alert deduplication. Live endpoint/authentication, response fields, date semantics, actual delivery and browser acceptance remain unverified. Keep manual reminders until a real account smoke test confirms correct dates. No independent security audit has been performed.
+
+
+### v0.9.14 — Telegram storage failure hotfix
+
+If delivery succeeds but SQLite cannot delete the outbox entry, the running worker retains its pending acknowledgement in memory and pauses network delivery. If persisting a failed delivery's retry schedule fails, it likewise pauses network delivery. Storage writes are retried at one-minute intervals; successful recovery resumes ordinary processing. Regression tests simulate both failures with SQLite triggers. Pending acknowledgement/retry state is in memory only: restarting the process or losing the HTTP response can still cause duplicate delivery. This is not an exactly-once protocol. Resolve disk exhaustion before deployment; monitoring database writes may also fail while storage is full. No provider data or backups are automatically deleted.

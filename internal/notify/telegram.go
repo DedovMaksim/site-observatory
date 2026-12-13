@@ -29,6 +29,10 @@ type Telegram struct {
  apiURL string
  relayURL string
  relaySecret string
+ // Only the single outbox worker accesses these fields.
+ pendingAck int64
+ pendingRetry *storage.TelegramMessage
+ storageRetryAt time.Time
 }
 func New(db *storage.DB, dataDir string) (*Telegram,error) {
  p:=filepath.Join(dataDir,"telegram.key")
@@ -117,15 +121,43 @@ func (t *Telegram) Run(ctx context.Context) {
  }
 }
 func (t *Telegram) process(ctx context.Context) {
+ // A successful delivery must never be repeated just because SQLite
+ // could not acknowledge it. Pause the entire worker until the write succeeds.
+ if time.Now().Before(t.storageRetryAt){return}
+ if t.pendingAck!=0{
+  if e:=t.DB.MarkTelegramSent(ctx,t.pendingAck);e!=nil{
+   t.pauseStorage("mark sent",e);return
+  }
+  t.pendingAck=0
+  log.Print("telegram outbox storage recovered")
+  return
+ }
+ if t.pendingRetry!=nil{
+  m:=t.pendingRetry
+  if e:=t.DB.RetryTelegram(ctx,m.ID,m.Attempts+1);e!=nil{
+   t.pauseStorage("retry",e);return
+  }
+  t.pendingRetry=nil
+  return
+ }
  s,err:=t.DB.GetTelegram();if err!=nil || !s.Enabled || (!t.UsingRelay() && (s.EncryptedToken=="" || s.ChatID=="")) {return}
  m,err:=t.DB.NextTelegramMessage(ctx);if err!=nil{return}
  sendCtx,cancel:=context.WithTimeout(ctx,12*time.Second)
  err=t.Send(sendCtx,s,m.Text)
  cancel()
  if err==nil {
-  if e:=t.DB.MarkTelegramSent(ctx,m.ID);e!=nil{log.Printf("telegram outbox mark sent: %v",e)}
+  t.pendingAck=m.ID
+  if e:=t.DB.MarkTelegramSent(ctx,m.ID);e!=nil{t.pauseStorage("mark sent",e);return}
+  t.pendingAck=0
  }else{
   log.Printf("telegram delivery failed for message %d: %v",m.ID,err)
-  if e:=t.DB.RetryTelegram(ctx,m.ID,m.Attempts+1);e!=nil{log.Printf("telegram retry: %v",e)}
+  t.pendingRetry=&m
+  if e:=t.DB.RetryTelegram(ctx,m.ID,m.Attempts+1);e!=nil{t.pauseStorage("retry",e);return}
+  t.pendingRetry=nil
  }
+}
+
+func(t *Telegram) pauseStorage(operation string,err error){
+ t.storageRetryAt=time.Now().Add(time.Minute)
+ log.Printf("telegram outbox paused: %s: %v; retrying storage in 60s",operation,err)
 }
