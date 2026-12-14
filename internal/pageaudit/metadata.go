@@ -1,63 +1,110 @@
 package pageaudit
 
 import (
- "html"
- "net/http"
- "regexp"
- "strings"
+	"net/http"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/net/html"
 )
+
 type SEO struct {
- Title,Canonical,Robots string
+	Title, Canonical, Robots string
 }
-var titlePattern=regexp.MustCompile(`(?is)<title\b[^>]*>(.*?)</title\s*>`)
-var tagPattern=regexp.MustCompile(`(?is)<(?:meta|link)\b[^>]*>`)
-var attrPattern=regexp.MustCompile(`(?is)([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
-var spacePattern=regexp.MustCompile(`\s+`)
-func attrs(tag string)map[string]string{
- out:=map[string]string{}
- for _,m:=range attrPattern.FindAllStringSubmatch(tag,-1){
-  val:=m[2]
-  if val==""{val=m[3]}
-  if val==""{val=m[4]}
-  key:=strings.ToLower(m[1])
-  if _,ok:=out[key];!ok{out[key]=html.UnescapeString(strings.TrimSpace(val))}
- }
- return out
+
+var noindexPattern = regexp.MustCompile(`(?i)(^|[^a-z])noindex([^a-z]|$)`)
+
+// limitText preserves UTF-8 while keeping the existing byte limits.
+func limitText(s string, max int) string {
+	s = strings.ToValidUTF8(s, "\uFFFD")
+	if len(s) <= max {
+		return s
+	}
+	for max > 0 && !utf8.RuneStart(s[max]) {
+		max--
+	}
+	return s[:max]
 }
-func ParseSEO(body string,header http.Header)SEO{
- s:=SEO{}
- // Lightweight metadata extraction; does not execute JavaScript.
- // It is advisory and can miss dynamically rendered metadata.
- if m:=titlePattern.FindStringSubmatch(body);len(m)>1{
-  s.Title=spacePattern.ReplaceAllString(strings.TrimSpace(html.UnescapeString(m[1]))," ")
-  if len(s.Title)>400{s.Title=s.Title[:400]}
- }
- for _,tag:=range tagPattern.FindAllString(body,-1){
-  a:=attrs(tag)
-  low:=strings.ToLower(tag)
-  if strings.HasPrefix(low,"<link") && s.Canonical==""{
-   for _,token:=range strings.Fields(strings.ToLower(a["rel"])){
-    if token=="canonical"{s.Canonical=a["href"];break}
-   }
-  }
-  if strings.HasPrefix(low,"<meta"){
-   name:=strings.ToLower(a["name"])
-   if name=="robots"||name=="googlebot"||name=="yandex"{
-    if a["content"]!=""{
-     if s.Robots!=""{s.Robots+="; "}
-     s.Robots+=name+": "+a["content"]
-    }
-   }
-  }
- }
- if x:=header.Values("X-Robots-Tag");len(x)>0{
-  if s.Robots!=""{s.Robots+="; "}
-  s.Robots+="X-Robots-Tag: "+strings.Join(x,", ")
- }
- if len(s.Canonical)>2048{s.Canonical=s.Canonical[:2048]}
- if len(s.Robots)>1000{s.Robots=s.Robots[:1000]}
- return s
+
+func nodeAttr(n *html.Node, key string) string {
+	for _, a := range n.Attr {
+		if a.Namespace == "" && a.Key == key {
+			return strings.TrimSpace(a.Val)
+		}
+	}
+	return ""
 }
-func Noindex(robots string)bool{
- return regexp.MustCompile(`(?i)(^|[^a-z])noindex([^a-z]|$)`).MatchString(robots)
+
+func nodeText(n *html.Node) string {
+	var b strings.Builder
+	for child := range n.Descendants() {
+		if child.Type == html.TextNode {
+			b.WriteString(child.Data)
+		}
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+// ParseSEO extracts metadata from the HTML5 document tree without executing JS.
+// Only actual HTML elements are considered, not comments or template contents.
+func ParseSEO(body string, header http.Header) SEO {
+	s := SEO{}
+	var robots []string
+	doc, err := html.Parse(strings.NewReader(body))
+	if err == nil {
+		var titleSeen bool
+		var visit func(*html.Node)
+		visit = func(n *html.Node) {
+			if n.Type == html.ElementNode {
+				if n.Namespace != "" || n.Data == "template" || n.Data == "noscript" {
+					return
+				}
+				switch n.Data {
+				case "title":
+					if !titleSeen {
+						s.Title = nodeText(n)
+						titleSeen = true
+					}
+				case "link":
+					if s.Canonical == "" {
+						for _, token := range strings.Fields(strings.ToLower(nodeAttr(n, "rel"))) {
+							if token == "canonical" {
+								s.Canonical = nodeAttr(n, "href")
+								break
+							}
+						}
+					}
+				case "meta":
+					name := strings.ToLower(nodeAttr(n, "name"))
+					if name == "robots" || name == "googlebot" || name == "yandex" {
+						if content := nodeAttr(n, "content"); content != "" {
+							robots = append(robots, name+": "+content)
+						}
+					}
+				}
+			}
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				visit(c)
+			}
+		}
+		visit(doc)
+	}
+	if x := header.Values("X-Robots-Tag"); len(x) > 0 {
+		robots = append(robots, "X-Robots-Tag: "+strings.Join(x, ", "))
+	}
+	s.Title = limitText(s.Title, 400)
+	s.Canonical = limitText(s.Canonical, 2048)
+	allRobots := strings.Join(robots, "; ")
+	s.Robots = limitText(allRobots, 1000)
+	// Preserve the existing Noindex(Robots) contract even if the directive
+	// appears after the display limit.
+	if Noindex(allRobots) && !Noindex(s.Robots) {
+		s.Robots = limitText(allRobots, 991) + "; noindex"
+	}
+	return s
+}
+
+func Noindex(robots string) bool {
+	return noindexPattern.MatchString(robots)
 }
