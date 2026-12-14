@@ -26,6 +26,9 @@ func(r *Runner) tick(ctx context.Context){
    t:=time.NewTimer(2*time.Second)
    select{case <-ctx.Done():t.Stop();return;case <-t.C:}
   }
+  ready,err:=r.DB.PageAuditTargetReady(ctx,item)
+  if err!=nil{log.Printf("page audit target: %v",err);continue}
+  if !ready{continue}
   pageCtx,cancel:=context.WithTimeout(ctx,15*time.Second)
   code,body,headers,e:=sitemap.FetchPage(pageCtx,item.SiteURL,item.URL)
   cancel()
@@ -52,6 +55,6 @@ func(r *Runner) tick(ctx context.Context){
     result.HeadingLevelSkips=meta.HeadingLevelSkips
    }
   }
-  if err=r.DB.SavePageAudit(ctx,item.MonitorID,result);err!=nil{log.Printf("page audit save: %v",err)}
+  if err=r.DB.SaveQueuedPageAudit(ctx,item,result);err!=nil{log.Printf("page audit save: %v",err)}
  }
 }

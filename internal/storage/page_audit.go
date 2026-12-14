@@ -17,6 +17,7 @@ type PageAuditConfig struct{
 type DuePage struct {
  MonitorID int64
  SiteURL,URL string
+ ManualID int64
 }
 type PageAuditResult struct{
  URL,CheckedAt,Title,Canonical,Robots,Error string
@@ -76,6 +77,15 @@ func(d *DB) MigratePageAudit()error{
  PRIMARY KEY(monitor_id,url),
  FOREIGN KEY(monitor_id,url) REFERENCES page_audit_results(monitor_id,url) ON DELETE CASCADE
  );
+ CREATE TABLE IF NOT EXISTS page_audit_manual_queue(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ monitor_id INTEGER NOT NULL,
+ url TEXT NOT NULL,
+ priority INTEGER NOT NULL CHECK(priority IN (1,2)),
+ UNIQUE(monitor_id,url),
+ FOREIGN KEY(monitor_id,url) REFERENCES sitemap_urls(monitor_id,url) ON DELETE CASCADE
+ );
+ CREATE INDEX IF NOT EXISTS idx_page_audit_manual_priority ON page_audit_manual_queue(priority DESC,id);
  CREATE INDEX IF NOT EXISTS idx_page_audit_due ON page_audit_results(monitor_id,checked_at);
  CREATE TABLE IF NOT EXISTS page_audit_events(
  id INTEGER PRIMARY KEY,
@@ -127,26 +137,38 @@ func(d *DB) ConfigurePageAudit(id int64,enabled bool)error{
 func(d *DB) PageAuditDue(now time.Time,limit int)([]DuePage,error){
  if limit<1||limit>10{limit=5}
  cutoff:=now.UTC().Add(-24*time.Hour).Format(time.RFC3339)
- rows,err:=d.Query(`SELECT m.id,m.url,su.url
+ rows,err:=d.Query(`SELECT m.id,m.url,su.url,COALESCE(q.id,0)
  FROM sitemap_urls su JOIN monitors m ON m.id=su.monitor_id
  JOIN sitemap_settings sm ON sm.monitor_id=m.id
  JOIN page_audit_settings a ON a.monitor_id=m.id
  LEFT JOIN page_audit_results p ON p.monitor_id=su.monitor_id AND p.url=su.url
+ LEFT JOIN page_audit_manual_queue q ON q.monitor_id=su.monitor_id AND q.url=su.url
  WHERE a.enabled=1 AND m.enabled=1 AND sm.enabled=1 AND sm.has_baseline=1
- AND (p.checked_at IS NULL OR p.checked_at<=? OR EXISTS (
+ AND (q.id IS NOT NULL OR p.checked_at IS NULL OR p.checked_at<=? OR EXISTS (
   SELECT 1 FROM page_audit_alerts alert WHERE alert.monitor_id=su.monitor_id
   AND alert.url=su.url AND alert.state='PENDING' AND alert.confirm_at<=?))
  ORDER BY CASE WHEN EXISTS (
   SELECT 1 FROM page_audit_alerts alert WHERE alert.monitor_id=su.monitor_id
-  AND alert.url=su.url AND alert.state='PENDING' AND alert.confirm_at<=?) THEN 0 ELSE 1 END,
-  p.checked_at ASC,su.monitor_id,su.url LIMIT ?`,cutoff,now.UTC().Format(time.RFC3339),now.UTC().Format(time.RFC3339),limit)
+  AND alert.url=su.url AND alert.state='PENDING' AND alert.confirm_at<=?) THEN 0 WHEN q.priority=2 THEN 1 WHEN q.priority=1 THEN 2 ELSE 3 END,
+  q.id,p.checked_at ASC,su.monitor_id,su.url LIMIT ?`,cutoff,now.UTC().Format(time.RFC3339),now.UTC().Format(time.RFC3339),limit)
  if err!=nil{return nil,err}
  defer rows.Close()
  out:=[]DuePage{}
- for rows.Next(){var v DuePage;if err=rows.Scan(&v.MonitorID,&v.SiteURL,&v.URL);err!=nil{return nil,err};out=append(out,v)}
+ for rows.Next(){var v DuePage;if err=rows.Scan(&v.MonitorID,&v.SiteURL,&v.URL,&v.ManualID);err!=nil{return nil,err};out=append(out,v)}
  return out,rows.Err()
 }
 func(d *DB) SavePageAudit(ctx context.Context,id int64,v PageAuditResult)error{
+ return d.savePageAudit(ctx,id,v,0)
+}
+
+// SaveQueuedPageAudit acknowledges only the exact queued request observed
+// before fetching, atomically with the new result.
+func(d *DB) SaveQueuedPageAudit(ctx context.Context,item DuePage,v PageAuditResult)error{
+ if item.URL!=v.URL{return errors.New("page audit URL mismatch")}
+ return d.savePageAudit(ctx,item.MonitorID,v,item.ManualID)
+}
+
+func(d *DB) savePageAudit(ctx context.Context,id int64,v PageAuditResult,manualID int64)error{
  tx,err:=d.BeginTx(ctx,nil);if err!=nil{return err}
  defer tx.Rollback()
  var old PageAuditResult;var oldNoindex int
@@ -177,6 +199,9 @@ func(d *DB) SavePageAudit(ctx context.Context,id int64,v PageAuditResult)error{
  }
  _,err=tx.ExecContext(ctx,`DELETE FROM page_audit_events WHERE monitor_id=? AND id NOT IN (SELECT id FROM page_audit_events WHERE monitor_id=? ORDER BY id DESC LIMIT 500)`,id,id)
  if err!=nil{return err}
+ if manualID!=0 {
+  if _,err=tx.ExecContext(ctx,"DELETE FROM page_audit_manual_queue WHERE id=? AND monitor_id=? AND url=?",manualID,id,v.URL);err!=nil{return err}
+ }
  return tx.Commit()
 }
 func(d *DB) PageAuditResults(id int64,limit int)([]PageAuditResult,error){
