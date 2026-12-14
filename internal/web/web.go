@@ -74,6 +74,9 @@ type view struct {
 	PageAuditPage storage.PageAuditPage
 	PageAuditIssues storage.PageAuditIssueCounts
 	PageAuditConfig storage.PageAuditConfig
+	PageManual storage.PageAuditManualProgress
+	PageManualAllowed bool
+	PageManualDone int
 	PageFilter,PageSearch string
 	PageBefore,PageAfter int
 	PageAlertPending,PageAlertActive int
@@ -161,6 +164,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /pages",s.require(s.pageAudits))
 	s.mux.HandleFunc("GET /pages/{id}",s.require(s.pageAuditDetail))
 	s.mux.HandleFunc("POST /pages/{id}/configure",s.require(s.pageAuditConfigure))
+	s.mux.HandleFunc("POST /pages/{id}/recrawl",s.require(s.pageAuditRecrawl))
 	s.mux.HandleFunc("POST /robots/{id}/configure", s.require(s.robotsConfigure))
 	s.mux.HandleFunc("GET /robots/{id}/history", s.require(s.robotsHistory))
 	s.mux.HandleFunc("POST /sitemaps/{id}/configure", s.require(s.sitemapConfigure))

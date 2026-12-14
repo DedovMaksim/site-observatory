@@ -4,6 +4,7 @@ import (
  "database/sql"
  "errors"
  "net/http"
+ "net/url"
  "strconv"
  "strings"
  "example.com/site-observatory/internal/storage"
@@ -47,9 +48,30 @@ func(s *Server) pageAuditDetail(w http.ResponseWriter,r *http.Request){
  if e!=nil{http.Error(w,"database error",500);return}
  alertPending,alertActive,e:=s.DB.PageAuditAlertSummary(id)
  if e!=nil{http.Error(w,"database error",500);return}
- v:=view{Title:"Аудит страниц",Monitor:monitor,PageAuditPage:page,PageAuditConfig:config,PageAuditIssues:issues,PageFilter:filter,PageSearch:search,PageAuditEvents:events,PageAlertPending:alertPending,PageAlertActive:alertActive}
+ progress,e:=s.DB.PageAuditManualProgress(id)
+ if e!=nil{http.Error(w,"database error",500);return}
+ sitemap,e:=s.DB.SitemapForMonitor(id)
+ if e!=nil{http.Error(w,"database error",500);return}
+ v:=view{PageManual:progress,PageManualAllowed:monitor.Enabled&&config.Enabled&&sitemap.Enabled&&config.Total>0,PageManualDone:progress.Completed+progress.Skipped,Title:"Аудит страниц",Monitor:monitor,PageAuditPage:page,PageAuditConfig:config,PageAuditIssues:issues,PageFilter:filter,PageSearch:search,PageAuditEvents:events,PageAlertPending:alertPending,PageAlertActive:alertActive}
  v.PageBefore=page.Page-1
  v.PageAfter=page.Page+1
  s.render(w,r,"pages-detail.html",v)
 }
-var _ storage.PageAuditEvent
+func(s *Server) pageAuditRecrawl(w http.ResponseWriter,r *http.Request){
+ id,e:=strconv.ParseInt(r.PathValue("id"),10,64)
+ if e!=nil||id<=0{http.NotFound(w,r);return}
+ scope:=r.PostForm.Get("scope")
+ target:=r.PostForm.Get("url")
+ if (scope!="site"&&scope!="url")||(scope=="url"&&target=="")||(scope=="site"&&target!=""){http.Error(w,"Некорректный запрос",400);return}
+ _,e=s.DB.QueuePageAudit(r.Context(),id,target)
+ if errors.Is(e,sql.ErrNoRows){http.NotFound(w,r);return}
+ if errors.Is(e,storage.ErrPageAuditUnavailable){http.Error(w,"Включите мониторинг страниц и sitemap",409);return}
+ if e!=nil{http.Error(w,"database error",500);return}
+ q:=url.Values{}
+ if f:=r.PostForm.Get("filter");storage.PageAuditFilterValid(f){q.Set("filter",f)}
+ if x:=r.PostForm.Get("q");len(x)<=200&&x!=""{q.Set("q",x)}
+ if p,e:=strconv.Atoi(r.PostForm.Get("page"));e==nil&&p>0&&p<=100000{q.Set("page",strconv.Itoa(p))}
+ dest:="/pages/"+strconv.FormatInt(id,10)
+ if len(q)>0{dest+="?"+q.Encode()}
+ http.Redirect(w,r,dest,http.StatusSeeOther)
+}

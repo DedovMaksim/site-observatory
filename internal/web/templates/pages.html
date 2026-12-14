@@ -10,5 +10,5 @@
 <td><form method="post" action="/pages/{{.MonitorID}}/configure" class="page-audit-config"><input type="hidden" name="csrf" value="{{$.CSRF}}"><label class="check"><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> Включить</label><button type="submit">Сохранить</button></form></td></tr>
 {{else}}<tr><td colspan="5">Мониторов пока нет.</td></tr>{{end}}
 </tbody></table></div>
-<p class="muted">Проверяются только URL из последнего успешного sitemap. Каждый URL повторно проверяется не чаще раза в сутки. Для запуска необходим включённый sitemap-мониторинг сайта. Telegram-уведомления для проверок отдельных страниц пока выключены.</p>
+<p class="muted">Проверяются только URL из последнего успешного sitemap. Плановый повторный обход — через 24 часа. Ручной переобход доступен в результатах страниц. Для запуска необходим включённый sitemap-мониторинг сайта. Новые HTTP-ошибки, noindex и исчезновение Title подтверждаются повторной проверкой.</p>
 </div>{{template "foot" .}}{{end}}

@@ -265,10 +265,11 @@ type PageAuditPage struct {
 }
 type PageAuditIssueCounts struct{
  HTTP,Noindex,Title,Canonical,CanonicalMismatch int
+ ExtendedKnown,Description,H1,MultipleDescription,MultipleH1,EmptyHeadings,HeadingSkips int
 }
 func PageAuditFilterValid(status string)bool{
  switch status{
- case "all","http","noindex","title","canonical","mismatch":return true
+ case "all","http","noindex","title","canonical","mismatch","description","h1","multiple-description","multiple-h1","empty-headings","heading-skips","extended-unknown":return true
  default:return false
  }
 }
@@ -282,6 +283,13 @@ func auditFilterSQL(filter PageAuditFilter)(string,[]any){
   args=append(args,"%"+escaped+"%","%"+escaped+"%")
  }
  switch filter.Status {
+ case "description":where+=` AND x.monitor_id IS NOT NULL AND x.description_length=0`
+ case "h1":where+=` AND x.monitor_id IS NOT NULL AND (x.h1_count=0 OR TRIM(x.h1)='')`
+ case "multiple-description":where+=` AND x.monitor_id IS NOT NULL AND x.description_count>1`
+ case "multiple-h1":where+=` AND x.monitor_id IS NOT NULL AND x.h1_count>1`
+ case "empty-headings":where+=` AND x.monitor_id IS NOT NULL AND x.empty_headings>0`
+ case "heading-skips":where+=` AND x.monitor_id IS NOT NULL AND x.heading_level_skips>0`
+ case "extended-unknown":where+=` AND x.monitor_id IS NULL`
  case "http":where+=` AND (p.http_status=0 OR p.http_status>=400 OR p.last_error<>'')`
  case "noindex":where+=` AND p.noindex=1`
  case "title":where+=` AND TRIM(p.title)=''`
@@ -298,7 +306,7 @@ func (d *DB) PageAuditFiltered(filter PageAuditFilter)(PageAuditPage,error){
  where,args:=auditFilterSQL(filter)
  from:=` FROM page_audit_results p JOIN sitemap_urls s ON s.monitor_id=p.monitor_id AND s.url=p.url`
  var count int
- if err:=d.QueryRow(`SELECT COUNT(*)`+from+where,args...).Scan(&count);err!=nil{return PageAuditPage{},err}
+ if err:=d.QueryRow(`SELECT COUNT(*)`+from+pageAuditExtendedJoin+where,args...).Scan(&count);err!=nil{return PageAuditPage{},err}
  maxPage:=1
  if count>0{maxPage=(count+filter.PageSize-1)/filter.PageSize}
  if filter.Page>maxPage{filter.Page=maxPage}
@@ -325,7 +333,15 @@ func (d *DB) PageAuditIssueCounts(id int64)(PageAuditIssueCounts,error){
  COALESCE(SUM(CASE WHEN TRIM(p.title)='' THEN 1 ELSE 0 END),0),
  COALESCE(SUM(CASE WHEN TRIM(p.canonical)='' THEN 1 ELSE 0 END),0),
  COALESCE(SUM(CASE WHEN TRIM(p.canonical)<>'' AND LOWER(RTRIM(p.canonical,'/'))<>LOWER(RTRIM(p.url,'/')) THEN 1 ELSE 0 END),0)
- FROM page_audit_results p JOIN sitemap_urls s ON s.monitor_id=p.monitor_id AND s.url=p.url WHERE p.monitor_id=?`,id).
- Scan(&c.HTTP,&c.Noindex,&c.Title,&c.Canonical,&c.CanonicalMismatch)
+,
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND x.description_length=0 THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND (x.h1_count=0 OR TRIM(x.h1)='') THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND x.description_count>1 THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND x.h1_count>1 THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND x.empty_headings>0 THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND x.heading_level_skips>0 THEN 1 ELSE 0 END),0)
+ FROM page_audit_results p JOIN sitemap_urls s ON s.monitor_id=p.monitor_id AND s.url=p.url`+pageAuditExtendedJoin+` WHERE p.monitor_id=?`,id).
+ Scan(&c.HTTP,&c.Noindex,&c.Title,&c.Canonical,&c.CanonicalMismatch,&c.ExtendedKnown,&c.Description,&c.H1,&c.MultipleDescription,&c.MultipleH1,&c.EmptyHeadings,&c.HeadingSkips)
  return c,err
 }
