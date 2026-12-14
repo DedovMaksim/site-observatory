@@ -295,3 +295,8 @@ html[data-theme=light]{--seo-warning:#895900}
  .page-audit-overview .seo-card-help summary{min-width:44px;min-height:44px}
 }
 @media(max-width:360px){.page-audit-overview .seo-severity-warning,.page-audit-overview .seo-severity-recommendation{grid-template-columns:minmax(0,1fr)}}
+
+/* Keep metric numbers aligned even when neighbouring labels wrap. */
+.page-audit-overview .seo-metric-card{display:flex;flex-direction:column}
+.page-audit-overview .seo-metric-link{flex:1;min-width:0}
+.page-audit-overview .seo-card-help summary:focus-visible{outline-offset:0}
