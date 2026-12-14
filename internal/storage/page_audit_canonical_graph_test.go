@@ -2,6 +2,7 @@ package storage
 
 import (
  "context"
+ "strconv"
  "path/filepath"
  "testing"
 
@@ -44,12 +45,12 @@ func TestCanonicalGraphStoredTargets(t *testing.T){
 func TestCanonicalGraphBoundAndAmbiguity(t *testing.T){
  nodes:=map[string]canonicalGraphNode{}
  for i:=0;i<=maxCanonicalHops+1;i++{
-  u:="https://example.com/"+string(rune('A'+i))
-  next:="https://example.com/"+string(rune('A'+i+1))
+  u:="https://example.com/page-"+strconv.Itoa(i)
+  next:="https://example.com/page-"+strconv.Itoa(i+1)
   nodes[u]=canonicalGraphNode{raw:u,response:u,target:next,status:string(pageaudit.CanonicalOther),httpStatus:200,checked:true}
  }
- a,b:="https://example.com/A","https://example.com/B"
- // Synthetic keys exercise graph traversal independently of URL extraction.
+ a,b:="https://example.com/page-0","https://example.com/page-1"
+ // Use valid HTTP paths throughout to exercise the actual traversal limit.
  g:=analyzeCanonicalGraph(nodes,nil)[a]
  if !g.LimitReached||!g.Incomplete||len(g.Chain)!=maxCanonicalHops+1{t.Fatalf("limit %+v",g)}
  g=analyzeCanonicalGraph(nodes,map[string]bool{b:true})[a]
