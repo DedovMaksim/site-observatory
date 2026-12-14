@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.9.10 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.10.0 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -20,10 +20,10 @@ Site Observatory is a lightweight web application for monitoring the availabilit
 | **Domain expiry** | Uses RDAP where available; falls back to TCI WHOIS `paid-till` for .ru/.рф; allows manual expiry overrides and renewal reminders |
 | **Sitemap.xml** | Supports sitemap indexes, nested XML and gzip; detects added/removed URLs and maintains change history |
 | **Robots.txt** | Watches availability and content changes; highlights potential root-disallow rules and sitemap-directive changes |
-| **Page SEO audit** | Optionally checks URLs from sitemap for HTTP status, HTML title, canonical and robots directives, with searchable and filtered reports |
+| **Page SEO audit** | Optionally checks URLs from sitemap for HTTP status, HTML title, canonical, robots, meta description and H1–H6, with filtered reports and manual recrawls |
 | **Hosting monitoring** | Dedicated hosting accounts and services dashboard, independent manual expiry tracking, encrypted Beget, SpaceWeb and experimental REG.RU, Timeweb and FirstVDS integrations, site matching and Telegram reminders |
 | **REST API** | Read-only JSON endpoints authenticated with separate Bearer API keys |
-| **MCP** | Local stdio server exposing six read-only tools for AI agents, including GitHub Copilot in VS Code |
+| **MCP** | Local stdio server exposing seven read-only tools for AI agents, including GitHub Copilot in VS Code |
 
 ### How monitoring behaves
 
@@ -31,9 +31,19 @@ Site Observatory is a lightweight web application for monitoring the availabilit
 - **Diagnostics:** TLS, DNS and basic SEO checks run independently of availability monitoring.
 - **Domains:** Registration dates are checked approximately daily; renewal notifications use thresholds of 30, 14, 7 and 1 day when Telegram is configured.
 - **Sitemap and robots.txt:** Opt-in monitoring, approximately daily, with bounded retrieval and change tracking.
-- **SEO pages:** Opt-in only; up to **five pages per minute** across all monitored sites, at least **two seconds** between requests, and no page revisited sooner than **24 hours**. Metadata changes are logged. New HTTP errors, `noindex` and missing titles require a subsequent confirmation check before Telegram alerting. Ordinary title/canonical edits do not trigger Telegram.
+- **SEO pages:** Opt-in only; up to **five pages per minute** across all monitored sites, at least **two seconds** between requests, and a normal revisit interval of **24 hours** (manual requests and alert confirmation can bypass this interval). Metadata changes are logged. New HTTP errors, `noindex` and missing titles require a subsequent confirmation check before Telegram alerting. Ordinary title/canonical edits do not trigger Telegram.
 
 This is static HTTP/HTML analysis, **not a browser-based crawler**. It does not execute JavaScript or guarantee how search engines will index a page. An intentional `noindex` or different canonical is not automatically a site fault.
+
+## SEO Core (v0.10.0)
+
+The Pages detail view includes description and first H1 text, Unicode description length, tag counts, empty headings and heading-level skips. Multiple H1 tags and skipped levels are diagnostic suggestions, not definitive ranking errors. The HTML5 parser does not execute JavaScript or evaluate CSS visibility. Extended data is available only for successfully retrieved, nonempty HTML; previous rows become eligible as they are revisited. A separate additive SQLite table stores the latest extended snapshot, not full HTML or historical extended values.
+
+Use **Переобойти сайт** to enqueue current sitemap URLs, or **Перепроверить URL** for an individual checked page. The queue is durable, deduplicated and shares the existing global worker budget; alert confirmations precede individual requests, then site-wide requests, then scheduled checks. Paused audits do not run. Removed sitemap URLs are skipped. The latest batch progress is retained across restarts; completed means a saved result, including HTTP failures. Refresh the detail page to update progress. Large manual batches may delay ordinary checks. A repeated full-site request during a full-site batch does not restart it. REST and MCP remain read-only.
+
+Description and heading findings do not generate individual Telegram messages. The daily report includes compact aggregate counts for enabled audits with a sitemap baseline; categories may overlap and represent latest stored results, not changes within 24 hours.
+
+Before updating an existing installation, back up the entire persistent data directory with the service stopped and verify available disk space. The new tables are created automatically. CI covers synthetic HTML, migration, queue persistence, web authentication/CSRF, REST and MCP integration. Live-site and browser smoke tests remain necessary after deployment.
 
 ## Quick start — Windows / Git Bash
 
@@ -59,7 +69,7 @@ Open **http://127.0.0.1:8080** and sign in as `admin`. On first startup Site Obs
 
 ## REST API v1 (read-only)
 
-The REST interface shares application services with the web UI and MCP, but uses **API Bearer keys**, not browser login cookies. There are no API write routes in v0.8.
+The REST interface shares application services with the web UI and MCP, but uses **API Bearer keys**, not browser login cookies. There are no API write routes.
 
 To create a key, stop the running service and use the existing data directory:
 
@@ -91,7 +101,7 @@ unset SO_API_KEY
 | GET | `/api/v1/domains` | Registration/renewal information |
 | GET | `/api/v1/monitors/{id}/seo-issues?limit=25` | Current page-level HTTP/SEO findings |
 
-### Pagination and SEO filters (v0.9.11)
+### Pagination and SEO filters
 
 All four REST list endpoints accept `limit` (1–1000) and `offset` (0–10000000). SEO findings default to 100 records; incidents default to 25. Monitor and domain lists retain their full-list legacy response when neither pagination parameter is supplied. With explicit pagination their default page size is 100.
 
@@ -105,8 +115,11 @@ SEO filters are combined with AND and applied before SQL LIMIT/OFFSET:
 | title | missing, present |
 | http_status | 100–599 or 0 for network failure |
 | noindex | true, false |
+| description | missing, present, multiple |
+| h1 | missing, present, multiple |
+| extended_issue | empty-headings, heading-skips, unknown, all |
 
-Without SEO filters the endpoint returns the legacy set of findings. With filters it returns matching checked URLs still in the sitemap. Title/canonical filters require a successful 2xx response without a recorded request error; older stored results do not distinguish HTML from other successful content types. Description is not collected and its filter is explicitly unsupported.
+Without SEO filters the endpoint returns legacy findings plus new extended SEO findings. With filters it returns matching checked URLs still in the sitemap. Title/canonical filters require a successful 2xx response without a recorded request error; older stored results do not distinguish HTML from other successful content types. Extended filters exclude unknown metadata except `extended_issue=unknown` or `all`. `extended_issue=all` returns all checked sitemap URLs, including healthy pages. The `extended` object contains description, description_count, description_length, h1, heading_counts (H1 through H6), empty_headings and heading_level_skips; null means unavailable. Monitor detail includes extended counts and `page_audit.manual_recrawl` progress.
 
 Examples (replace monitor ID and use the Bearer key as shown above):
 
@@ -117,9 +130,9 @@ curl -fsS -H "Authorization: Bearer ${SO_API_KEY}" \
   'https://check.real-site.ru/api/v1/monitors/1/seo-issues?canonical=missing&title=missing&limit=100'
 ```
 
-Never place a Bearer token in a URL. Network-facing use requires HTTPS and appropriate access controls and rate limiting. The local MCP tool contract and the embedded recent checks/incidents in monitor detail are unchanged.
+Never place a Bearer token in a URL. Network-facing use requires HTTPS and appropriate access controls and rate limiting. The existing MCP tools and embedded recent checks/incidents remain available.
 
-## MCP server v0.8 (local stdio)
+## MCP server (local stdio)
 
 Site Observatory provides a separate **read-only MCP server** for locally trusted AI tools. It does not expose a remote MCP port.
 
@@ -155,6 +168,7 @@ Available tools:
 | `get_monitor_status` | Detailed diagnostics for a selected monitor |
 | `list_incidents` | Recent incidents |
 | `get_seo_issues` | Sitemap page SEO/HTTP findings |
+| `get_seo_pages` | Paginated SEO findings and extended metadata; accepts monitor_id, limit (1–100), offset, description, h1 and extended_issue |
 | `get_domain_expiry` | Domain expiry information |
 
 MCP uses the `2025-11-25` protocol lifecycle over stdio and supports `tools/list` and `tools/call`. AI tools have **no monitor, user or settings mutation capabilities** through this server. A local MCP client still has access to the underlying operating-system account's files; configure it only in trusted workspaces.

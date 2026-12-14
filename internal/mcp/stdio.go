@@ -13,6 +13,7 @@ import (
  "io"
 
  "example.com/site-observatory/internal/observatory"
+ "example.com/site-observatory/internal/version"
 )
 
 type Service interface {
@@ -111,7 +112,7 @@ func (s *Server) handle(line []byte)*response{
   result=map[string]any{
    "protocolVersion":"2025-11-25",
    "capabilities":map[string]any{"tools":map[string]any{"listChanged":false}},
-   "serverInfo":map[string]any{"name":"site-observatory","version":"0.8.0"},
+   "serverInfo":map[string]any{"name":"site-observatory","version":version.Current},
   }
  case "ping":result=map[string]any{}
  case "tools/list":result=map[string]any{"tools":tools}
