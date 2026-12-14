@@ -129,6 +129,8 @@ func dailyReportLines(ctx context.Context, tx *sql.Tx, now time.Time, publicURL 
 	if n==0{lines=append(lines,"Нет известных сертификатов с близким сроком окончания.")}
 	hostingLines,e:=hostingReportLines(ctx,tx,now);if e!=nil{return nil,e}
  lines=append(lines,hostingLines...)
+ seoLines,e:=pageSEOReportLines(ctx,tx);if e!=nil{return nil,e}
+ lines=append(lines,seoLines...)
  if publicURL!=""{lines=append(lines,"","🔗 Панель мониторинга",publicURL)}
 	return lines,nil
 }
