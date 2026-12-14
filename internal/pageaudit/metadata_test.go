@@ -76,3 +76,46 @@ func TestParseSEODescriptionLong(t *testing.T) {
   t.Fatalf("invalid description limits: count=%d length=%d bytes=%d", got.DescriptionCount, got.DescriptionLength, len(got.Description))
  }
 }
+
+func TestParseSEOHeadings(t *testing.T) {
+ body := `<html><body>
+ <h1>Специи <span>&amp; травы</span></h1>
+ <h2>Раздел</h2><h4>Подраздел</h4>
+ <h2>Другой раздел</h2><h3> </h3>
+ <h5><img alt="Фото"></h5><h6><script>ignored</script></h6>
+ <h1>Второй</h1>
+ <!-- <h1>ignored</h1> -->
+ <template><h1>ignored</h1></template>
+ </body></html>`
+ got := ParseSEO(body, nil)
+ if got.H1 != "Специи & травы" || got.HeadingCounts != [6]int{2,2,1,1,1,1} || got.EmptyHeadings != 2 || got.HeadingLevelSkips != 2 {
+  t.Fatalf("unexpected headings: %+v", got)
+ }
+}
+
+func TestParseSEOHeadingsMissingAndEmpty(t *testing.T) {
+ for _, tc := range []struct{body string; counts [6]int; empty int}{
+  {"<p>Text</p>", [6]int{}, 0},
+  {"<h2>Section</h2>", [6]int{0,1}, 0},
+  {"<h1></h1><h1>Second</h1>", [6]int{2}, 1},
+ } {
+  got := ParseSEO(tc.body,nil)
+  if got.H1 != "" || got.HeadingCounts != tc.counts || got.EmptyHeadings != tc.empty || got.HeadingLevelSkips != 0 {
+   t.Fatalf("unexpected headings: %+v", got)
+  }
+ }
+}
+
+func TestParseSEOHeadingTextLimit(t *testing.T) {
+ got := ParseSEO("<h1>"+strings.Repeat("я", 600)+"</h1>",nil)
+ if len(got.H1)!=1024 || !utf8.ValidString(got.H1) || got.HeadingCounts[0]!=1 {
+  t.Fatalf("invalid H1 limit: %+v",got)
+ }
+}
+
+func TestParseSEOHeadingLineBreak(t *testing.T) {
+ got := ParseSEO("<h1>One<br>Two <img alt='Three'></h1>",nil)
+ if got.H1!="One Two Three" || got.EmptyHeadings!=0 {
+  t.Fatalf("unexpected heading text: %+v",got)
+ }
+}

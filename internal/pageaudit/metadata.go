@@ -13,6 +13,9 @@ type SEO struct {
 	Title, Canonical, Robots string
 	Description string
 	DescriptionCount, DescriptionLength int
+	H1 string
+	HeadingCounts [6]int
+	EmptyHeadings, HeadingLevelSkips int
 }
 
 var noindexPattern = regexp.MustCompile(`(?i)(^|[^a-z])noindex([^a-z]|$)`)
@@ -48,6 +51,38 @@ func nodeText(n *html.Node) string {
 	return strings.Join(strings.Fields(b.String()), " ")
 }
 
+// headingText excludes non-content subtrees and includes image alternative
+// text. This is a static HTML heuristic, not a browser accessibility tree.
+func headingText(n *html.Node) string {
+	var b strings.Builder
+	var walk func(*html.Node)
+	walk = func(c *html.Node) {
+		if c.Type == html.ElementNode {
+			if c.Namespace != "" {
+				return
+			}
+			switch c.Data {
+			case "script", "style", "template", "noscript":
+				return
+			case "br":
+				b.WriteByte(' ')
+				return
+			case "img":
+				b.WriteString(nodeAttr(c, "alt"))
+				return
+			}
+		}
+		if c.Type == html.TextNode {
+			b.WriteString(c.Data)
+		}
+		for child := c.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(n)
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
 // ParseSEO extracts metadata from the HTML5 document tree without executing JS.
 // Only actual HTML elements are considered, not comments or template contents.
 func ParseSEO(body string, header http.Header) SEO {
@@ -56,6 +91,7 @@ func ParseSEO(body string, header http.Header) SEO {
 	doc, err := html.Parse(strings.NewReader(body))
 	if err == nil {
 		var titleSeen bool
+		var previousHeading int
 		var visit func(*html.Node)
 		visit = func(n *html.Node) {
 			if n.Type == html.ElementNode {
@@ -63,6 +99,22 @@ func ParseSEO(body string, header http.Header) SEO {
 					return
 				}
 				switch n.Data {
+				case "h1", "h2", "h3", "h4", "h5", "h6":
+					level := int(n.Data[1] - '0')
+					s.HeadingCounts[level-1]++
+					value := headingText(n)
+					if value == "" {
+						s.EmptyHeadings++
+					}
+					if level == 1 && s.HeadingCounts[0] == 1 {
+						s.H1 = limitText(value, 1024)
+					}
+					// Descending into a subsection should not skip levels.
+					// Returning to a higher level is allowed.
+					if previousHeading != 0 && level > previousHeading+1 {
+						s.HeadingLevelSkips++
+					}
+					previousHeading = level
 				case "title":
 					if !titleSeen {
 						s.Title = nodeText(n)
