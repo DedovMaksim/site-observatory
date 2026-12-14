@@ -259,3 +259,39 @@ html[data-theme=light]{--seo-warning:#895900}
 @media(max-width:360px){
  .page-issue-summary[class*="seo-severity-"]{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Compact audit overview (v0.10.2), scoped to the page audit. */
+.page-audit-overview .seo-refresh-status{font-size:12px;margin:6px 0 12px}
+.seo-progress-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.seo-progress-grid section{min-width:0}
+.seo-progress-grid h3{font-size:13px;font-weight:600;margin:0 0 6px}
+.seo-progress-grid .page-progress{height:8px;margin:6px 0 8px}
+.seo-progress-grid [data-progress-bar="known"]{accent-color:var(--accent)}
+.page-audit-overview .seo-coverage-note{font-size:12px;margin:7px 0}
+.page-audit-overview .seo-severity-heading{margin:12px 0 5px}
+.page-audit-overview .page-issue-summary{gap:8px;margin:5px 0 10px}
+.page-audit-overview .seo-severity-danger{grid-template-columns:minmax(0,1fr)}
+.page-audit-overview .seo-severity-warning{grid-template-columns:repeat(4,minmax(0,1fr))}
+.page-audit-overview .seo-severity-recommendation{grid-template-columns:repeat(6,minmax(0,1fr))}
+.page-audit-overview .seo-metric-card{position:relative;padding:0;min-width:0}
+.page-audit-overview .seo-metric-link{display:flex;flex-direction:column;justify-content:space-between;gap:4px;padding:8px 34px 8px 10px;min-height:70px;width:100%;text-decoration:none;border-radius:6px;color:var(--ink)}
+.page-audit-overview .seo-metric-label{font-size:12px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
+.page-audit-overview .seo-metric-link strong{font-size:22px;line-height:1.2;margin:0}
+.page-audit-overview .seo-severity-danger .seo-metric-link{flex-direction:row;align-items:center;justify-content:space-between;min-height:48px}
+.page-audit-overview .seo-severity-danger .seo-nonzero{color:var(--red)}
+.page-audit-overview .seo-severity-warning .seo-nonzero{color:var(--seo-warning)}
+.page-audit-overview .seo-severity-recommendation .seo-nonzero{color:var(--accent)}
+.page-audit-overview .seo-metric-card:has(.seo-metric-link:hover),.page-audit-overview .seo-metric-card:has(.seo-metric-link[aria-current="true"]){border-color:var(--accent)}
+.page-audit-overview .seo-metric-link:focus-visible{outline-offset:-3px}
+.page-audit-overview .seo-card-help summary{position:absolute;inset-block-start:2px;inset-inline-end:2px;display:grid;place-items:center;list-style:none;padding:0;min-width:30px;min-height:30px;z-index:1}
+.page-audit-overview .seo-card-help summary::-webkit-details-marker{display:none}
+.page-audit-overview .seo-card-help summary::marker{content:""}
+.page-audit-overview .seo-card-help small{padding:0 10px 8px}
+@media(max-width:900px){.page-audit-overview .seo-severity-recommendation{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){
+ .seo-progress-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+ .page-audit-overview .seo-severity-warning,.page-audit-overview .seo-severity-recommendation{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .page-audit-overview .seo-metric-link{padding-inline-end:46px;min-height:76px}
+ .page-audit-overview .seo-card-help summary{min-width:44px;min-height:44px}
+}
+@media(max-width:360px){.page-audit-overview .seo-severity-warning,.page-audit-overview .seo-severity-recommendation{grid-template-columns:minmax(0,1fr)}}
