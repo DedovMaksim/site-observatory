@@ -1,7 +1,7 @@
 {{define "pages.html"}}{{template "head" .}}
 <div class="heading"><div><h1>Проверка страниц из sitemap</h1><p class="muted">Бережная очередь: до 5 страниц в минуту, пауза не менее 2 секунд между запросами. Проверка выключена по умолчанию.</p></div><a href="/">← Обзор</a></div>
 <div class="card"><div class="cardhead"><h2>Сайты</h2><span class="muted">{{len .PageAuditConfigs}} мониторов</span></div>
-<div class="tablewrap"><table><thead><tr><th>Сайт</th><th>Страниц в sitemap</th><th>Проверено</th><th>Проблемы</th><th>Настройки</th></tr></thead><tbody>
+<div class="tablewrap seo-table-scroll" tabindex="0" role="region" aria-label="Список сайтов и прогресс проверки"><table><thead><tr><th>Сайт</th><th>Страниц в sitemap</th><th>Проверено</th><th>Проблемы</th><th>Настройки</th></tr></thead><tbody>
 {{range .PageAuditConfigs}}<tr><td><strong>{{.MonitorName}}</strong><small>{{.SiteURL}}</small><small><a href="/pages/{{.MonitorID}}">Результаты страниц</a></small></td>
 <td><strong>{{.Total}}</strong></td><td>
 <div class="page-progress-cell"><strong>{{.Checked}} / {{.Total}}</strong><span class="muted">{{percent .Checked .Total}}%</span></div>

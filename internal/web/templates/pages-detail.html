@@ -1,5 +1,5 @@
 {{define "pages-detail.html"}}{{template "head" .}}
-<div class="heading"><div><h1>Аудит страниц: {{.Monitor.Name}}</h1><p class="muted">{{.Monitor.URL}}</p></div><a href="/pages">← Все сайты</a></div>
+<div class="heading seo-audit-heading"><div><h1>Аудит страниц: {{.Monitor.Name}}</h1><p class="muted">{{.Monitor.URL}}</p></div><a href="/pages">← Все сайты</a></div>
 <div class="card page-audit-overview" data-page-progress-url="/pages/{{.Monitor.ID}}/progress">
 <p class="muted" data-progress-status hidden>Автообновление каждые 30 секунд</p>
 <div class="cardhead"><h2>Прогресс обхода</h2><span class="muted">Плановый обход через 24 часа после проверки</span></div>
@@ -38,7 +38,7 @@
 <p class="muted">Нажмите на число замечаний, чтобы открыть соответствующий список по всему сайту. Счётчики относятся только к уже проверенным страницам. Noindex и другой Canonical требуют проверки, но не всегда являются ошибками.</p>
 </div>
 
-<div class="card">
+<div class="card seo-manual-card">
 <div class="cardhead"><h2>Ручной переобход</h2><a href="/pages/{{.Monitor.ID}}?filter={{.PageFilter}}&q={{.PageSearch}}&page={{.PageAuditPage.Page}}">Обновить прогресс</a></div>
 {{if .PageManualAllowed}}<form method="post" action="/pages/{{.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="scope" value="site"><input type="hidden" name="filter" value="{{.PageFilter}}"><input type="hidden" name="q" value="{{.PageSearch}}"><input type="hidden" name="page" value="{{.PageAuditPage.Page}}"><button data-progress-recrawl type="submit" {{if and .PageManual.FullSite (gt .PageManual.Pending 0)}}disabled{{end}}>Переобойти сайт</button></form>{{else}}<p class="muted">Для запуска включите мониторинг сайта, sitemap и страниц.</p>{{end}}
 <div data-manual-progress {{if not .PageManual.StartedAt}}hidden{{end}}>
@@ -78,7 +78,7 @@
 <button type="submit">Применить</button>
 <a class="page-audit-reset" href="/pages/{{.Monitor.ID}}">Сбросить</a>
 </form>
-<div class="tablewrap"><table class="page-audit-table">
+<div class="tablewrap seo-table-scroll" tabindex="0" role="region" aria-label="Результаты SEO-проверки"><table class="page-audit-table">
 <thead><tr><th>Страница</th><th>HTTP</th><th>SEO</th><th>Проверено (UTC)</th></tr></thead><tbody>
 {{range .PageAuditPage.Results}}
 <tr>
@@ -131,5 +131,5 @@
 </div>
 </div>
 <div class="card"><div class="cardhead"><h2>Изменения метаданных и статусов</h2><span class="muted">{{len .PageAuditEvents}} последних событий</span></div>
-<div class="tablewrap"><table><thead><tr><th>Время UTC</th><th>URL</th><th>Тип</th><th>Описание</th></tr></thead><tbody>{{range .PageAuditEvents}}<tr><td>{{.CheckedAt}}</td><td class="break-text">{{.URL}}</td><td>{{.Kind}}</td><td>{{.Detail}}</td></tr>{{else}}<tr><td colspan="4">Первый обход создаёт исходные данные без событий изменений.</td></tr>{{end}}</tbody></table></div></div>
+<div class="tablewrap seo-table-scroll" tabindex="0" role="region" aria-label="История изменений SEO"><table><thead><tr><th>Время UTC</th><th>URL</th><th>Тип</th><th>Описание</th></tr></thead><tbody>{{range .PageAuditEvents}}<tr><td>{{.CheckedAt}}</td><td class="break-text">{{.URL}}</td><td>{{.Kind}}</td><td>{{.Detail}}</td></tr>{{else}}<tr><td colspan="4">Первый обход создаёт исходные данные без событий изменений.</td></tr>{{end}}</tbody></table></div></div>
 {{template "foot" .}}{{end}}
