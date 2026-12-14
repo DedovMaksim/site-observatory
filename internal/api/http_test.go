@@ -88,7 +88,7 @@ func TestSEOIssuePagination(t *testing.T){
  if get("canonical=missing&title=missing&noindex=true",200)["total"]!=float64(105){t.Fatal("combined filters")}
  if get("http_status=404",200)["total"]!=float64(1){t.Fatal("HTTP filter")}
  if get("canonical=missing&offset=2000",200)["returned"]!=float64(0){t.Fatal("offset beyond end")}
- for _,q:=range []string{"limit=1001","offset=-1","canonical=invalid","noindex=maybe","http_status=999","description=missing"}{get(q,400)}
+ for _,q:=range []string{"limit=1001","offset=-1","canonical=invalid","noindex=maybe","http_status=999","description=invalid"}{get(q,400)}
 }
 
 func TestListPagination(t *testing.T){
@@ -123,4 +123,23 @@ func TestListPagination(t *testing.T){
  }
  if v:=get("incidents?monitor_id=1&limit=1",200);v["total"]!=float64(2){t.Fatal("incident monitor filter",v)}
  get("incidents?monitor_id=999999",404)
+}
+
+func TestExtendedSEOAPI(t *testing.T){
+ db,e:=storage.Open(filepath.Join(t.TempDir(),"extended.db"));if e!=nil{t.Fatal(e)};defer db.Close()
+ id,e:=db.CreateMonitor("Demo","https://example.com",60,10,true);if e!=nil{t.Fatal(e)}
+ ctx:=context.Background();urls:=[]string{"https://example.com/a","https://example.com/b","https://example.com/c"}
+ if e=db.ConfigureSitemap(id,true,"https://example.com/sitemap.xml");e!=nil{t.Fatal(e)}
+ if e=db.RecordSitemap(ctx,id,urls,1);e!=nil{t.Fatal(e)}
+ for i,u:=range urls{
+  v:=storage.PageAuditResult{URL:u,Status:200,Title:"title",Canonical:u,IsHTML:true,ExtendedKnown:i!=2}
+  if i==1{v.Description="text";v.DescriptionLength=4;v.DescriptionCount=1;v.H1="heading";v.HeadingCounts=[6]int{1}}
+  if e=db.SavePageAudit(ctx,id,v);e!=nil{t.Fatal(e)}
+ }
+ token,e:=db.CreateAPIKey("extended");if e!=nil{t.Fatal(e)}
+ h:=New(db)
+ get:=func(q string)map[string]any{t.Helper();req:=httptest.NewRequest("GET",fmt.Sprintf("/api/v1/monitors/%d/seo-issues?%s",id,q),nil);req.Header.Set("Authorization","Bearer "+token);w:=httptest.NewRecorder();h.ServeHTTP(w,req);if w.Code!=200{t.Fatal(w.Code,w.Body.String())};var v map[string]any;if e:=json.Unmarshal(w.Body.Bytes(),&v);e!=nil{t.Fatal(e)};return v}
+ for _,q:=range []string{"description=missing","h1=missing","description=missing&h1=missing",""}{v:=get(q);if v["total"]!=float64(1){t.Fatalf("%s %+v",q,v)}}
+ v:=get("extended_issue=unknown");if v["total"]!=float64(1)||v["issues"].([]any)[0].(map[string]any)["extended"]!=nil{t.Fatal(v)}
+ v=get("extended_issue=all&limit=1&offset=1");if v["total"]!=float64(3)||v["issues"].([]any)[0].(map[string]any)["extended"].(map[string]any)["description"]!="text"{t.Fatal(v)}
 }

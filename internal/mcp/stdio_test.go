@@ -39,7 +39,7 @@ func TestMCPStdioLifecycleAndReadOnlyTools(t *testing.T){
  info:=parsed[0]["result"].(map[string]any)
  if info["protocolVersion"]!="2025-11-25"{t.Fatalf("protocol negotiation: %+v",info)}
  listed:=parsed[1]["result"].(map[string]any)["tools"].([]any)
- if len(listed)!=6{t.Fatalf("expected six tools, got %d",len(listed))}
+ if len(listed)!=7{t.Fatalf("expected seven tools, got %d",len(listed))}
  for _,v:=range listed{
   info:=v.(map[string]any)
   annotations:=info["annotations"].(map[string]any)
@@ -48,7 +48,7 @@ func TestMCPStdioLifecycleAndReadOnlyTools(t *testing.T){
   required,ok:=schema["required"].([]any)
   if !ok {t.Fatalf("tool %s has non-array required field: %T (%v)",info["name"],schema["required"],schema["required"])}
   if _,ok:=schema["properties"].(map[string]any);!ok {t.Fatalf("tool %s has invalid properties schema",info["name"])}
-  if info["name"]=="get_monitor_status"||info["name"]=="get_seo_issues" {
+  if info["name"]=="get_monitor_status"||info["name"]=="get_seo_issues"||info["name"]=="get_seo_pages" {
    if len(required)!=1||required[0]!="monitor_id"{t.Fatalf("tool %s required=%v",info["name"],required)}
   }else if len(required)!=0{t.Fatalf("tool %s unexpected required=%v",info["name"],required)}
  }
@@ -70,4 +70,14 @@ func TestMCPRejectBadParams(t *testing.T){
  }{
   if _,err:=call(srv.Service,json.RawMessage(raw));err==nil{t.Fatalf("invalid parameters accepted: %s",raw)}
  }
+}
+
+func TestMCPSEOPages(t *testing.T){
+ db,err:=storage.Open(filepath.Join(t.TempDir(),"seo.db"));if err!=nil{t.Fatal(err)};defer db.Close()
+ id,err:=db.CreateMonitor("Demo","https://example.com",60,10,true);if err!=nil{t.Fatal(err)}
+ if id!=1{t.Fatal(id)}
+ svc:=observatory.New(db)
+ v,err:=call(svc,json.RawMessage(`{"name":"get_seo_pages","arguments":{"monitor_id":1,"extended_issue":"all","offset":0}}`))
+ if err!=nil||v.(observatory.SEOPage).Total!=0{t.Fatal(v,err)}
+ for _,raw:=range []string{`{"name":"get_seo_pages","arguments":{"monitor_id":1,"description":"invalid"}}`,`{"name":"get_seo_pages","arguments":{"monitor_id":1,"offset":-1}}`,`{"name":"get_seo_pages","arguments":{"monitor_id":1,"h1":null}}`}{if _,err=call(svc,json.RawMessage(raw));err==nil{t.Fatal(raw)}}
 }

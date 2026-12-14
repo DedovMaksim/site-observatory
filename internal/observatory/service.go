@@ -121,6 +121,24 @@ type PageAudit struct{
  OtherCanonical int `json:"other_canonical"`
  PendingAlerts int `json:"pending_alerts"`
  ActiveAlerts int `json:"active_alerts"`
+ ExtendedKnown int `json:"extended_known"`
+ MissingDescription int `json:"missing_description"`
+ MissingH1 int `json:"missing_h1"`
+ MultipleDescription int `json:"multiple_description"`
+ MultipleH1 int `json:"multiple_h1"`
+ EmptyHeadings int `json:"pages_with_empty_headings"`
+ HeadingSkips int `json:"pages_with_heading_skips"`
+ Manual ManualProgress `json:"manual_recrawl"`
+}
+type ManualProgress struct{
+ StartedAt string `json:"started_at"`
+ FinishedAt string `json:"finished_at"`
+ Total int `json:"total"`
+ Completed int `json:"completed"`
+ Skipped int `json:"skipped"`
+ Pending int `json:"pending"`
+ FullSite bool `json:"full_site"`
+ Paused bool `json:"paused"`
 }
 type MonitorDetail struct{
  Monitor Monitor `json:"monitor"`
@@ -152,6 +170,12 @@ func(s *Service) MonitorDetail(id int64)(MonitorDetail,error){
  for _,c:=range config{if c.MonitorID==id{v.PageAudit=PageAudit{Enabled:c.Enabled,Total:c.Total,Checked:c.Checked,HTTPErrors:c.Errors,Noindex:c.Noindex};break}}
  issues,err:=s.DB.PageAuditIssueCounts(id);if err!=nil{return v,err}
  v.PageAudit.MissingTitle=issues.Title;v.PageAudit.MissingCanonical=issues.Canonical;v.PageAudit.OtherCanonical=issues.CanonicalMismatch
+ v.PageAudit.ExtendedKnown=issues.ExtendedKnown
+ v.PageAudit.MissingDescription=issues.Description;v.PageAudit.MissingH1=issues.H1
+ v.PageAudit.MultipleDescription=issues.MultipleDescription;v.PageAudit.MultipleH1=issues.MultipleH1
+ v.PageAudit.EmptyHeadings=issues.EmptyHeadings;v.PageAudit.HeadingSkips=issues.HeadingSkips
+ p,err:=s.DB.PageAuditManualProgress(id);if err!=nil{return v,err}
+ v.PageAudit.Manual=ManualProgress{StartedAt:p.StartedAt,FinishedAt:p.FinishedAt,Total:p.Total,Completed:p.Completed,Skipped:p.Skipped,Pending:p.Pending,FullSite:p.FullSite,Paused:p.Paused}
  v.PageAudit.PendingAlerts,v.PageAudit.ActiveAlerts,err=s.DB.PageAuditAlertSummary(id)
  return v,err
 }
@@ -166,6 +190,16 @@ type SEOIssue struct{
  CanonicalMismatch bool `json:"canonical_mismatch"`
  Error string `json:"error"`
  CheckedAt string `json:"checked_at"`
+ Extended *ExtendedSEO `json:"extended"`
+}
+type ExtendedSEO struct{
+ Description string `json:"description"`
+ DescriptionCount int `json:"description_count"`
+ DescriptionLength int `json:"description_length"`
+ H1 string `json:"h1"`
+ HeadingCounts [6]int `json:"heading_counts"`
+ EmptyHeadings int `json:"empty_headings"`
+ HeadingLevelSkips int `json:"heading_level_skips"`
 }
 // SEOIssues keeps the legacy service interface for existing callers.
 func(s *Service) SEOIssues(id int64,limit int)([]SEOIssue,error){
@@ -175,6 +209,7 @@ func(s *Service) SEOIssues(id int64,limit int)([]SEOIssue,error){
 type SEOFilter struct{
  Limit,Offset int
  Canonical,Title string
+ Description,H1,ExtendedIssue string
  HTTPStatus *int
  Noindex *bool
 }
@@ -195,10 +230,17 @@ type SEOPage struct{
  PageInfo
  Issues []SEOIssue `json:"issues"`
 }
+func SEOExtendedFiltersValid(f SEOFilter)bool{
+ switch f.Description{case "","missing","present","multiple":default:return false}
+ switch f.H1{case "","missing","present","multiple":default:return false}
+ switch f.ExtendedIssue{case "","empty-headings","heading-skips","unknown","all":default:return false}
+ return true
+}
 func(s *Service) SEOIssuesPage(id int64,f SEOFilter)(SEOPage,error){
  if f.Limit<1||f.Limit>1000||f.Offset<0||f.Offset>10000000{return SEOPage{},errors.New("invalid pagination")}
  if f.Canonical!=""&&f.Canonical!="missing"&&f.Canonical!="mismatch"&&f.Canonical!="present"{return SEOPage{},errors.New("invalid canonical filter")}
  if f.Title!=""&&f.Title!="missing"&&f.Title!="present"{return SEOPage{},errors.New("invalid title filter")}
+ if !SEOExtendedFiltersValid(f){return SEOPage{},errors.New("invalid extended SEO filter")}
  if _,err:=s.DB.Monitor(id);err!=nil{return SEOPage{},err}
  tx,err:=s.DB.Begin();if err!=nil{return SEOPage{},err};defer tx.Rollback()
  // Preserve the existing issue definition for unfiltered requests.
@@ -206,27 +248,32 @@ func(s *Service) SEOIssuesPage(id int64,f SEOFilter)(SEOPage,error){
  const missingCanonical="TRIM(p.canonical)=''"
  const mismatch="(TRIM(p.canonical)<>'' AND LOWER(RTRIM(p.canonical,'/'))<>LOWER(RTRIM(p.url,'/')))"
  const metadataEligible="p.http_status>=200 AND p.http_status<300 AND p.last_error=''"
- from:=" FROM page_audit_results p JOIN sitemap_urls u ON p.monitor_id=u.monitor_id AND p.url=u.url WHERE p.monitor_id=?"
+ from:=" FROM page_audit_results p JOIN sitemap_urls u ON p.monitor_id=u.monitor_id AND p.url=u.url LEFT JOIN page_audit_extended x ON x.monitor_id=p.monitor_id AND x.url=p.url AND x.checked_at=p.checked_at WHERE p.monitor_id=?"
  args:=[]any{id}
- if f.Canonical==""&&f.Title==""&&f.HTTPStatus==nil&&f.Noindex==nil{
-  from+=" AND (p.http_status=0 OR p.http_status>=400 OR p.last_error<>'' OR p.noindex=1 OR "+missingTitle+" OR "+missingCanonical+" OR "+mismatch+")"
+ if f.Canonical==""&&f.Title==""&&f.HTTPStatus==nil&&f.Noindex==nil&&f.Description==""&&f.H1==""&&f.ExtendedIssue==""{
+  from+=" AND (p.http_status=0 OR p.http_status>=400 OR p.last_error<>'' OR p.noindex=1 OR "+missingTitle+" OR "+missingCanonical+" OR "+mismatch+" OR (x.monitor_id IS NOT NULL AND (x.description_length=0 OR x.description_count>1 OR x.h1_count<>1 OR TRIM(x.h1)='' OR x.empty_headings>0 OR x.heading_level_skips>0)))"
  }
  if f.Canonical!=""||f.Title!=""{from+=" AND "+metadataEligible}
  switch f.Canonical{case "missing":from+=" AND "+missingCanonical;case "present":from+=" AND TRIM(p.canonical)<>''";case "mismatch":from+=" AND "+mismatch}
  switch f.Title{case "missing":from+=" AND "+missingTitle;case "present":from+=" AND TRIM(p.title)<>''"}
+ if f.Description!=""||f.H1!=""{from+=" AND x.monitor_id IS NOT NULL"}
+ switch f.Description{case "missing":from+=" AND x.description_length=0";case "present":from+=" AND x.description_length>0";case "multiple":from+=" AND x.description_count>1"}
+ switch f.H1{case "missing":from+=" AND (x.h1_count=0 OR TRIM(x.h1)='')";case "present":from+=" AND x.h1_count>0 AND TRIM(x.h1)<>''";case "multiple":from+=" AND x.h1_count>1"}
+ switch f.ExtendedIssue{case "empty-headings":from+=" AND x.empty_headings>0";case "heading-skips":from+=" AND x.heading_level_skips>0";case "unknown":from+=" AND x.monitor_id IS NULL"}
  if f.HTTPStatus!=nil{from+=" AND p.http_status=?";args=append(args,*f.HTTPStatus)}
  if f.Noindex!=nil{from+=" AND p.noindex=?";args=append(args,*f.Noindex)}
  var total int
  if err=tx.QueryRow("SELECT COUNT(*)"+from,args...).Scan(&total);err!=nil{return SEOPage{},err}
  // URL order is stable across rechecks that only update checked_at.
- rows,err:=tx.Query("SELECT p.url,p.http_status,p.title,p.canonical,p.noindex,p.last_error,p.checked_at"+from+" ORDER BY p.url ASC LIMIT ? OFFSET ?",append(args,f.Limit,f.Offset)...)
+ rows,err:=tx.Query("SELECT p.url,p.http_status,p.title,p.canonical,p.noindex,p.last_error,p.checked_at,x.monitor_id IS NOT NULL,COALESCE(x.description,''),COALESCE(x.description_count,0),COALESCE(x.description_length,0),COALESCE(x.h1,''),COALESCE(x.h1_count,0),COALESCE(x.h2_count,0),COALESCE(x.h3_count,0),COALESCE(x.h4_count,0),COALESCE(x.h5_count,0),COALESCE(x.h6_count,0),COALESCE(x.empty_headings,0),COALESCE(x.heading_level_skips,0)"+from+" ORDER BY p.url ASC LIMIT ? OFFSET ?",append(args,f.Limit,f.Offset)...)
  if err!=nil{return SEOPage{},err};defer rows.Close()
  out:=[]SEOIssue{}
  for rows.Next(){
-  var x SEOIssue;var noindex int
-  if err=rows.Scan(&x.URL,&x.HTTPStatus,&x.Title,&x.Canonical,&noindex,&x.Error,&x.CheckedAt);err!=nil{return SEOPage{},err}
+  var x SEOIssue;var noindex int;var known bool;var ext ExtendedSEO
+  if err=rows.Scan(&x.URL,&x.HTTPStatus,&x.Title,&x.Canonical,&noindex,&x.Error,&x.CheckedAt,&known,&ext.Description,&ext.DescriptionCount,&ext.DescriptionLength,&ext.H1,&ext.HeadingCounts[0],&ext.HeadingCounts[1],&ext.HeadingCounts[2],&ext.HeadingCounts[3],&ext.HeadingCounts[4],&ext.HeadingCounts[5],&ext.EmptyHeadings,&ext.HeadingLevelSkips);err!=nil{return SEOPage{},err}
   x.Noindex=noindex==1;x.MissingTitle=strings.TrimSpace(x.Title)=="";x.MissingCanonical=strings.TrimSpace(x.Canonical)==""
   x.CanonicalMismatch=!x.MissingCanonical&&!strings.EqualFold(strings.TrimRight(x.Canonical,"/"),strings.TrimRight(x.URL,"/"))
+  if known{x.Extended=&ext}
   out=append(out,x)
  }
  err=rows.Err();rows.Close();if err!=nil{return SEOPage{},err}
