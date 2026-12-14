@@ -13,9 +13,9 @@ import (
 )
 type Runner struct {
  DB *storage.DB
- fetchPage func(context.Context,string,string)(int,string,http.Header,error)
+ fetchPage func(context.Context,string,string)(int,string,http.Header,string,error)
 }
-func New(db *storage.DB)*Runner{return &Runner{DB:db,fetchPage:sitemap.FetchPage}}
+func New(db *storage.DB)*Runner{return &Runner{DB:db,fetchPage:sitemap.FetchPageDetailed}}
 func(r *Runner) Run(ctx context.Context){
  r.tick(ctx)
  ticker:=time.NewTicker(time.Minute);defer ticker.Stop()
@@ -35,8 +35,8 @@ func(r *Runner) tick(ctx context.Context){
   if !ready{continue}
   pageCtx,cancel:=context.WithTimeout(ctx,15*time.Second)
   fetch:=r.fetchPage
-  if fetch==nil{fetch=sitemap.FetchPage}
-  code,body,headers,e:=fetch(pageCtx,item.SiteURL,item.URL)
+  if fetch==nil{fetch=sitemap.FetchPageDetailed}
+  code,body,headers,finalURL,e:=fetch(pageCtx,item.SiteURL,item.URL)
   cancel()
   if ctx.Err()!=nil{return}
   result:=storage.PageAuditResult{URL:item.URL,Status:code}
@@ -50,6 +50,10 @@ func(r *Runner) tick(ctx context.Context){
    result.Canonical=meta.Canonical
    result.Robots=meta.Robots
    result.Noindex=pageaudit.Noindex(meta.Robots)
+   if code>=200 && code<300 && finalURL!="" {
+    diagnosis:=pageaudit.DiagnoseCanonical(finalURL,meta,result.IsHTML && strings.TrimSpace(body)!="")
+    result.Indexability=&storage.PageIndexability{ResponseURL:finalURL,Canonical:diagnosis}
+   }
    if result.IsHTML && code>=200 && code<300 && strings.TrimSpace(body)!="" {
     result.ExtendedKnown=true
     result.Description=meta.Description

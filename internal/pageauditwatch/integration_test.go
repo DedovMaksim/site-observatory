@@ -26,16 +26,17 @@ func TestManualRecrawlEndToEnd(t *testing.T){
  if e=db.SavePageAudit(ctx,id,storage.PageAuditResult{URL:u,Status:200,Title:"Old",Canonical:u});e!=nil{t.Fatal(e)}
  if _,e=db.QueuePageAudit(ctx,id,u);e!=nil{t.Fatal(e)}
  r:=New(db);calls:=0
- r.fetchPage=func(_ context.Context,site,page string)(int,string,http.Header,error){
+ r.fetchPage=func(_ context.Context,site,page string)(int,string,http.Header,string,error){
   calls++
   if site!="https://example.com"||page!=u{t.Fatalf("wrong target %s %s",site,page)}
-  return 200,`<html><head><title>New</title><link rel="canonical" href="https://example.com/a"><meta name="description" content="Описание"></head><body><h1>Заголовок</h1><h3>Раздел</h3></body></html>`,http.Header{"Content-Type":[]string{"text/html; charset=utf-8"}},nil
+  return 200,`<html><head><title>New</title><link rel="canonical" href="https://example.com/a"><meta name="description" content="Описание"></head><body><h1>Заголовок</h1><h3>Раздел</h3></body></html>`,http.Header{"Content-Type":[]string{"text/html; charset=utf-8"}},u,nil
  }
  r.tick(ctx);r.tick(ctx)
  if calls!=1{t.Fatalf("expected one fetch, got %d",calls)}
  p,e:=db.PageAuditManualProgress(id);if e!=nil||p.Completed!=1||p.Pending!=0||p.FinishedAt==""{t.Fatalf("progress %+v %v",p,e)}
  rows,e:=db.PageAuditFiltered(storage.PageAuditFilter{MonitorID:id,Status:"heading-skips"});if e!=nil||len(rows.Results)!=1{t.Fatalf("filter %+v %v",rows,e)}
  v:=rows.Results[0];if v.Title!="New"||v.Description!="Описание"||v.DescriptionLength!=8||v.H1!="Заголовок"||v.HeadingCounts!=[6]int{1,0,1}||v.HeadingLevelSkips!=1{t.Fatalf("snapshot %+v",v)}
+ idx,e:=db.PageIndexabilityForURL(id,u);if e!=nil||idx==nil||idx.Canonical.Status!="self"||idx.Canonical.Target!=u{t.Fatalf("indexability %+v %v",idx,e)}
  key,e:=db.CreateAPIKey("integration");if e!=nil{t.Fatal(e)}
  req:=httptest.NewRequest("GET","/api/v1/monitors/1/seo-issues?extended_issue=heading-skips",nil);req.Header.Set("Authorization","Bearer "+key)
  w:=httptest.NewRecorder();api.New(db).ServeHTTP(w,req)
