@@ -17,12 +17,18 @@ type PageAuditConfig struct{
 type DuePage struct {
  MonitorID int64
  SiteURL,URL string
+ ManualID int64
 }
 type PageAuditResult struct{
  URL,CheckedAt,Title,Canonical,Robots,Error string
  Status int
  Noindex bool
  IsHTML bool
+ ExtendedKnown bool
+ Description,H1 string
+ DescriptionCount,DescriptionLength int
+ HeadingCounts [6]int
+ EmptyHeadings,HeadingLevelSkips int
  MissingTitle,MissingCanonical,CanonicalMismatch,HTTPProblem bool
 }
 func decoratePageAudit(v *PageAuditResult){
@@ -52,6 +58,51 @@ func(d *DB) MigratePageAudit()error{
  last_error TEXT NOT NULL DEFAULT '',
  PRIMARY KEY(monitor_id,url)
  );
+ CREATE TABLE IF NOT EXISTS page_audit_extended(
+ monitor_id INTEGER NOT NULL,
+ url TEXT NOT NULL,
+ checked_at TEXT NOT NULL,
+ description TEXT NOT NULL,
+ description_count INTEGER NOT NULL,
+ description_length INTEGER NOT NULL,
+ h1 TEXT NOT NULL,
+ h1_count INTEGER NOT NULL,
+ h2_count INTEGER NOT NULL,
+ h3_count INTEGER NOT NULL,
+ h4_count INTEGER NOT NULL,
+ h5_count INTEGER NOT NULL,
+ h6_count INTEGER NOT NULL,
+ empty_headings INTEGER NOT NULL,
+ heading_level_skips INTEGER NOT NULL,
+ PRIMARY KEY(monitor_id,url),
+ FOREIGN KEY(monitor_id,url) REFERENCES page_audit_results(monitor_id,url) ON DELETE CASCADE
+ );
+ CREATE TABLE IF NOT EXISTS page_audit_manual_queue(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ monitor_id INTEGER NOT NULL,
+ url TEXT NOT NULL,
+ priority INTEGER NOT NULL CHECK(priority IN (1,2)),
+ UNIQUE(monitor_id,url),
+ FOREIGN KEY(monitor_id,url) REFERENCES sitemap_urls(monitor_id,url) ON DELETE CASCADE
+ );
+ CREATE TABLE IF NOT EXISTS page_audit_manual_progress(
+ monitor_id INTEGER PRIMARY KEY REFERENCES monitors(id) ON DELETE CASCADE,
+ started_at TEXT NOT NULL,
+ full_site INTEGER NOT NULL DEFAULT 0,
+ total INTEGER NOT NULL DEFAULT 0,
+ completed INTEGER NOT NULL DEFAULT 0,
+ skipped INTEGER NOT NULL DEFAULT 0,
+ finished_at TEXT NOT NULL DEFAULT ''
+ );
+ INSERT OR IGNORE INTO page_audit_manual_progress(monitor_id,started_at,total)
+ SELECT monitor_id,strftime('%Y-%m-%dT%H:%M:%SZ','now'),COUNT(*) FROM page_audit_manual_queue GROUP BY monitor_id;
+ CREATE TRIGGER IF NOT EXISTS page_audit_manual_removed AFTER DELETE ON page_audit_manual_queue
+ BEGIN
+ UPDATE page_audit_manual_progress SET skipped=skipped+1,
+ finished_at=CASE WHEN NOT EXISTS(SELECT 1 FROM page_audit_manual_queue WHERE monitor_id=OLD.monitor_id) THEN strftime('%Y-%m-%dT%H:%M:%SZ','now') ELSE '' END
+ WHERE monitor_id=OLD.monitor_id;
+ END;
+ CREATE INDEX IF NOT EXISTS idx_page_audit_manual_priority ON page_audit_manual_queue(priority DESC,id);
  CREATE INDEX IF NOT EXISTS idx_page_audit_due ON page_audit_results(monitor_id,checked_at);
  CREATE TABLE IF NOT EXISTS page_audit_events(
  id INTEGER PRIMARY KEY,
@@ -103,26 +154,38 @@ func(d *DB) ConfigurePageAudit(id int64,enabled bool)error{
 func(d *DB) PageAuditDue(now time.Time,limit int)([]DuePage,error){
  if limit<1||limit>10{limit=5}
  cutoff:=now.UTC().Add(-24*time.Hour).Format(time.RFC3339)
- rows,err:=d.Query(`SELECT m.id,m.url,su.url
+ rows,err:=d.Query(`SELECT m.id,m.url,su.url,COALESCE(q.id,0)
  FROM sitemap_urls su JOIN monitors m ON m.id=su.monitor_id
  JOIN sitemap_settings sm ON sm.monitor_id=m.id
  JOIN page_audit_settings a ON a.monitor_id=m.id
  LEFT JOIN page_audit_results p ON p.monitor_id=su.monitor_id AND p.url=su.url
+ LEFT JOIN page_audit_manual_queue q ON q.monitor_id=su.monitor_id AND q.url=su.url
  WHERE a.enabled=1 AND m.enabled=1 AND sm.enabled=1 AND sm.has_baseline=1
- AND (p.checked_at IS NULL OR p.checked_at<=? OR EXISTS (
+ AND (q.id IS NOT NULL OR p.checked_at IS NULL OR p.checked_at<=? OR EXISTS (
   SELECT 1 FROM page_audit_alerts alert WHERE alert.monitor_id=su.monitor_id
   AND alert.url=su.url AND alert.state='PENDING' AND alert.confirm_at<=?))
  ORDER BY CASE WHEN EXISTS (
   SELECT 1 FROM page_audit_alerts alert WHERE alert.monitor_id=su.monitor_id
-  AND alert.url=su.url AND alert.state='PENDING' AND alert.confirm_at<=?) THEN 0 ELSE 1 END,
-  p.checked_at ASC,su.monitor_id,su.url LIMIT ?`,cutoff,now.UTC().Format(time.RFC3339),now.UTC().Format(time.RFC3339),limit)
+  AND alert.url=su.url AND alert.state='PENDING' AND alert.confirm_at<=?) THEN 0 WHEN q.priority=2 THEN 1 WHEN q.priority=1 THEN 2 ELSE 3 END,
+  q.id,p.checked_at ASC,su.monitor_id,su.url LIMIT ?`,cutoff,now.UTC().Format(time.RFC3339),now.UTC().Format(time.RFC3339),limit)
  if err!=nil{return nil,err}
  defer rows.Close()
  out:=[]DuePage{}
- for rows.Next(){var v DuePage;if err=rows.Scan(&v.MonitorID,&v.SiteURL,&v.URL);err!=nil{return nil,err};out=append(out,v)}
+ for rows.Next(){var v DuePage;if err=rows.Scan(&v.MonitorID,&v.SiteURL,&v.URL,&v.ManualID);err!=nil{return nil,err};out=append(out,v)}
  return out,rows.Err()
 }
 func(d *DB) SavePageAudit(ctx context.Context,id int64,v PageAuditResult)error{
+ return d.savePageAudit(ctx,id,v,0)
+}
+
+// SaveQueuedPageAudit acknowledges only the exact queued request observed
+// before fetching, atomically with the new result.
+func(d *DB) SaveQueuedPageAudit(ctx context.Context,item DuePage,v PageAuditResult)error{
+ if item.URL!=v.URL{return errors.New("page audit URL mismatch")}
+ return d.savePageAudit(ctx,item.MonitorID,v,item.ManualID)
+}
+
+func(d *DB) savePageAudit(ctx context.Context,id int64,v PageAuditResult,manualID int64)error{
  tx,err:=d.BeginTx(ctx,nil);if err!=nil{return err}
  defer tx.Rollback()
  var old PageAuditResult;var oldNoindex int
@@ -138,6 +201,7 @@ func(d *DB) SavePageAudit(ctx context.Context,id int64,v PageAuditResult)error{
  ON CONFLICT(monitor_id,url) DO UPDATE SET checked_at=excluded.checked_at,http_status=excluded.http_status,title=excluded.title,canonical=excluded.canonical,robots=excluded.robots,noindex=excluded.noindex,last_error=excluded.last_error`,
  id,v.URL,now,v.Status,v.Title,v.Canonical,v.Robots,v.Noindex,v.Error)
  if err!=nil{return err}
+ if err=savePageAuditExtended(ctx,tx,id,v);err!=nil{return err}
  if err=updatePageAlerts(ctx,tx,id,old,v,baseline,time.Now().UTC());err!=nil{return err}
  if !baseline {
   events:=[][2]string{}
@@ -152,17 +216,27 @@ func(d *DB) SavePageAudit(ctx context.Context,id int64,v PageAuditResult)error{
  }
  _,err=tx.ExecContext(ctx,`DELETE FROM page_audit_events WHERE monitor_id=? AND id NOT IN (SELECT id FROM page_audit_events WHERE monitor_id=? ORDER BY id DESC LIMIT 500)`,id,id)
  if err!=nil{return err}
+ if manualID!=0 {
+  removed,err:=tx.ExecContext(ctx,"DELETE FROM page_audit_manual_queue WHERE id=? AND monitor_id=? AND url=?",manualID,id,v.URL)
+  if err!=nil{return err}
+  n,err:=removed.RowsAffected();if err!=nil{return err}
+  if n==1 {
+   // The deletion trigger counts all removals, including sitemap cascades.
+   // A saved check converts this removal from skipped to completed.
+   if _,err=tx.ExecContext(ctx,"UPDATE page_audit_manual_progress SET skipped=skipped-1,completed=completed+1 WHERE monitor_id=?",id);err!=nil{return err}
+  }
+ }
  return tx.Commit()
 }
 func(d *DB) PageAuditResults(id int64,limit int)([]PageAuditResult,error){
  if limit<1||limit>500{limit=100}
- rows,err:=d.Query(`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error
- FROM page_audit_results p JOIN sitemap_urls s ON p.monitor_id=s.monitor_id AND p.url=s.url
+ rows,err:=d.Query(`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error`+pageAuditExtendedColumns+`
+ FROM page_audit_results p JOIN sitemap_urls s ON p.monitor_id=s.monitor_id AND p.url=s.url`+pageAuditExtendedJoin+`
  WHERE p.monitor_id=? ORDER BY (p.http_status>=400 OR p.last_error<>'' OR p.noindex=1) DESC,p.checked_at DESC LIMIT ?`,id,limit)
  if err!=nil{return nil,err}
  defer rows.Close()
  out:=[]PageAuditResult{}
- for rows.Next(){var v PageAuditResult;var noindex int;if err=rows.Scan(&v.URL,&v.CheckedAt,&v.Status,&v.Title,&v.Canonical,&v.Robots,&noindex,&v.Error);err!=nil{return nil,err};v.Noindex=noindex!=0;out=append(out,v)}
+ for rows.Next(){var v PageAuditResult;var noindex int;if err=scanPageAuditExtended(rows,&v,&noindex);err!=nil{return nil,err};v.Noindex=noindex!=0;out=append(out,v)}
  return out,rows.Err()
 }
 func(d *DB) PageAuditEvents(id int64)([]PageAuditEvent,error){
@@ -191,10 +265,11 @@ type PageAuditPage struct {
 }
 type PageAuditIssueCounts struct{
  HTTP,Noindex,Title,Canonical,CanonicalMismatch int
+ ExtendedKnown,Description,H1,MultipleDescription,MultipleH1,EmptyHeadings,HeadingSkips int
 }
 func PageAuditFilterValid(status string)bool{
  switch status{
- case "all","http","noindex","title","canonical","mismatch":return true
+ case "all","http","noindex","title","canonical","mismatch","description","h1","multiple-description","multiple-h1","empty-headings","heading-skips","extended-unknown":return true
  default:return false
  }
 }
@@ -208,6 +283,13 @@ func auditFilterSQL(filter PageAuditFilter)(string,[]any){
   args=append(args,"%"+escaped+"%","%"+escaped+"%")
  }
  switch filter.Status {
+ case "description":where+=` AND x.monitor_id IS NOT NULL AND x.description_length=0`
+ case "h1":where+=` AND x.monitor_id IS NOT NULL AND (x.h1_count=0 OR TRIM(x.h1)='')`
+ case "multiple-description":where+=` AND x.monitor_id IS NOT NULL AND x.description_count>1`
+ case "multiple-h1":where+=` AND x.monitor_id IS NOT NULL AND x.h1_count>1`
+ case "empty-headings":where+=` AND x.monitor_id IS NOT NULL AND x.empty_headings>0`
+ case "heading-skips":where+=` AND x.monitor_id IS NOT NULL AND x.heading_level_skips>0`
+ case "extended-unknown":where+=` AND x.monitor_id IS NULL`
  case "http":where+=` AND (p.http_status=0 OR p.http_status>=400 OR p.last_error<>'')`
  case "noindex":where+=` AND p.noindex=1`
  case "title":where+=` AND TRIM(p.title)=''`
@@ -224,19 +306,19 @@ func (d *DB) PageAuditFiltered(filter PageAuditFilter)(PageAuditPage,error){
  where,args:=auditFilterSQL(filter)
  from:=` FROM page_audit_results p JOIN sitemap_urls s ON s.monitor_id=p.monitor_id AND s.url=p.url`
  var count int
- if err:=d.QueryRow(`SELECT COUNT(*)`+from+where,args...).Scan(&count);err!=nil{return PageAuditPage{},err}
+ if err:=d.QueryRow(`SELECT COUNT(*)`+from+pageAuditExtendedJoin+where,args...).Scan(&count);err!=nil{return PageAuditPage{},err}
  maxPage:=1
  if count>0{maxPage=(count+filter.PageSize-1)/filter.PageSize}
  if filter.Page>maxPage{filter.Page=maxPage}
  result:=PageAuditPage{Total:count,Page:filter.Page,PageSize:filter.PageSize,HasPrevious:filter.Page>1,HasNext:filter.Page<maxPage,Results:[]PageAuditResult{}}
- query:=`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error`+from+where+` ORDER BY (p.http_status>=400 OR p.http_status=0 OR p.last_error<>'' OR p.noindex=1) DESC,p.checked_at DESC,p.url ASC LIMIT ? OFFSET ?`
+ query:=`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error`+pageAuditExtendedColumns+from+pageAuditExtendedJoin+where+` ORDER BY (p.http_status>=400 OR p.http_status=0 OR p.last_error<>'' OR p.noindex=1) DESC,p.checked_at DESC,p.url ASC LIMIT ? OFFSET ?`
  args=append(args,filter.PageSize,(filter.Page-1)*filter.PageSize)
  rows,err:=d.Query(query,args...)
  if err!=nil{return PageAuditPage{},err}
  defer rows.Close()
  for rows.Next(){
   var v PageAuditResult;var noindex int
-  if err=rows.Scan(&v.URL,&v.CheckedAt,&v.Status,&v.Title,&v.Canonical,&v.Robots,&noindex,&v.Error);err!=nil{return PageAuditPage{},err}
+  if err=scanPageAuditExtended(rows,&v,&noindex);err!=nil{return PageAuditPage{},err}
   v.Noindex=noindex!=0
   decoratePageAudit(&v)
   result.Results=append(result.Results,v)
@@ -251,7 +333,15 @@ func (d *DB) PageAuditIssueCounts(id int64)(PageAuditIssueCounts,error){
  COALESCE(SUM(CASE WHEN TRIM(p.title)='' THEN 1 ELSE 0 END),0),
  COALESCE(SUM(CASE WHEN TRIM(p.canonical)='' THEN 1 ELSE 0 END),0),
  COALESCE(SUM(CASE WHEN TRIM(p.canonical)<>'' AND LOWER(RTRIM(p.canonical,'/'))<>LOWER(RTRIM(p.url,'/')) THEN 1 ELSE 0 END),0)
- FROM page_audit_results p JOIN sitemap_urls s ON s.monitor_id=p.monitor_id AND s.url=p.url WHERE p.monitor_id=?`,id).
- Scan(&c.HTTP,&c.Noindex,&c.Title,&c.Canonical,&c.CanonicalMismatch)
+,
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND x.description_length=0 THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND (x.h1_count=0 OR TRIM(x.h1)='') THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND x.description_count>1 THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND x.h1_count>1 THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND x.empty_headings>0 THEN 1 ELSE 0 END),0),
+ COALESCE(SUM(CASE WHEN x.monitor_id IS NOT NULL AND x.heading_level_skips>0 THEN 1 ELSE 0 END),0)
+ FROM page_audit_results p JOIN sitemap_urls s ON s.monitor_id=p.monitor_id AND s.url=p.url`+pageAuditExtendedJoin+` WHERE p.monitor_id=?`,id).
+ Scan(&c.HTTP,&c.Noindex,&c.Title,&c.Canonical,&c.CanonicalMismatch,&c.ExtendedKnown,&c.Description,&c.H1,&c.MultipleDescription,&c.MultipleH1,&c.EmptyHeadings,&c.HeadingSkips)
  return c,err
 }

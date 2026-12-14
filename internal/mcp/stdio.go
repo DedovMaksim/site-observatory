@@ -13,6 +13,7 @@ import (
  "io"
 
  "example.com/site-observatory/internal/observatory"
+ "example.com/site-observatory/internal/version"
 )
 
 type Service interface {
@@ -21,6 +22,7 @@ type Service interface {
  MonitorDetail(int64)(observatory.MonitorDetail,error)
  Incidents(int64,int)([]observatory.Incident,error)
  SEOIssues(int64,int)([]observatory.SEOIssue,error)
+ SEOIssuesPage(int64,observatory.SEOFilter)(observatory.SEOPage,error)
  Domains()([]observatory.Domain,error)
 }
 type Server struct{Service Service}
@@ -44,12 +46,14 @@ func schema(properties map[string]any,required ...string)any{
 }
 func idProperty()any{return map[string]any{"type":"integer","minimum":1,"description":"Existing monitor ID"}}
 func limitProperty()any{return map[string]any{"type":"integer","minimum":1,"maximum":100,"default":25}}
+func enumProperty(values ...string)any{return map[string]any{"type":"string","enum":values}}
 var tools=[]tool{
  {"get_summary","Overall monitor health and open incident count",schema(map[string]any{}),map[string]any{"readOnlyHint":true}},
  {"list_monitors","List monitored websites and current status",schema(map[string]any{}),map[string]any{"readOnlyHint":true}},
  {"get_monitor_status","Get checks, incidents, SSL, DNS, domain, sitemap, robots and SEO overview for one monitor",schema(map[string]any{"monitor_id":idProperty()},"monitor_id"),map[string]any{"readOnlyHint":true}},
  {"list_incidents","List recent incidents, optionally for one monitor",schema(map[string]any{"monitor_id":idProperty(),"limit":limitProperty()}),map[string]any{"readOnlyHint":true}},
  {"get_seo_issues","List current HTTP and metadata issues for pages from a monitor sitemap",schema(map[string]any{"monitor_id":idProperty(),"limit":limitProperty()},"monitor_id"),map[string]any{"readOnlyHint":true}},
+ {"get_seo_pages","Paginated SEO results, including extended metadata; extended_issue=all returns all checked URLs",schema(map[string]any{"monitor_id":idProperty(),"limit":limitProperty(),"offset":map[string]any{"type":"integer","minimum":0,"maximum":10000000},"description":enumProperty("missing","present","multiple"),"h1":enumProperty("missing","present","multiple"),"extended_issue":enumProperty("empty-headings","heading-skips","unknown","all")},"monitor_id"),map[string]any{"readOnlyHint":true}},
  {"get_domain_expiry","List registered domains and known expiry dates",schema(map[string]any{}),map[string]any{"readOnlyHint":true}},
 }
 func rpcFailure(id json.RawMessage,code int,msg string)response{return response{JSONRPC:"2.0",ID:id,Error:&rpcError{Code:code,Message:msg}}}
@@ -67,12 +71,13 @@ func call(s Service,raw json.RawMessage)(any,error){
  switch p.Name{
  case "get_summary","list_monitors","get_domain_expiry": allowed=map[string]bool{}
  case "get_monitor_status","get_seo_issues":allowed=map[string]bool{"monitor_id":true,"limit":p.Name=="get_seo_issues"}
+ case "get_seo_pages":allowed=map[string]bool{"monitor_id":true,"limit":true,"offset":true,"description":true,"h1":true,"extended_issue":true}
  case "list_incidents":allowed=map[string]bool{"monitor_id":true,"limit":true}
  default:return nil,fmt.Errorf("unknown tool %q",p.Name)
  }
  for k:=range p.Arguments{if !allowed[k]{return nil,fmt.Errorf("unknown argument %q",k)}}
  id,err:=argNumber(p.Arguments,"monitor_id",0);if err!=nil{return nil,err}
- if (p.Name=="get_monitor_status"||p.Name=="get_seo_issues") && id<=0{return nil,errors.New("monitor_id must be positive")}
+ if (p.Name=="get_monitor_status"||p.Name=="get_seo_issues"||p.Name=="get_seo_pages") && id<=0{return nil,errors.New("monitor_id must be positive")}
  if id<0{return nil,errors.New("monitor_id must not be negative")}
  n,err:=argNumber(p.Arguments,"limit",25);if err!=nil{return nil,err}
  if n<1||n>100{return nil,errors.New("limit must be 1..100")}
@@ -82,6 +87,14 @@ func call(s Service,raw json.RawMessage)(any,error){
  case "get_monitor_status":return s.MonitorDetail(id)
  case "list_incidents":return s.Incidents(id,int(n))
  case "get_seo_issues":return s.SEOIssues(id,int(n))
+ case "get_seo_pages":
+  offset,e:=argNumber(p.Arguments,"offset",0);if e!=nil||offset<0||offset>10000000{return nil,errors.New("invalid offset")}
+  f:=observatory.SEOFilter{Limit:int(n),Offset:int(offset)}
+  for key,dest:=range map[string]*string{"description":&f.Description,"h1":&f.H1,"extended_issue":&f.ExtendedIssue}{
+   if raw,ok:=p.Arguments[key];ok{if json.Unmarshal(raw,dest)!=nil||*dest==""{return nil,fmt.Errorf("invalid %s",key)}}
+  }
+  if !observatory.SEOExtendedFiltersValid(f){return nil,errors.New("invalid extended SEO filter")}
+  return s.SEOIssuesPage(id,f)
  case "get_domain_expiry":return s.Domains()
  }
  return nil,errors.New("unknown tool")
@@ -99,7 +112,7 @@ func (s *Server) handle(line []byte)*response{
   result=map[string]any{
    "protocolVersion":"2025-11-25",
    "capabilities":map[string]any{"tools":map[string]any{"listChanged":false}},
-   "serverInfo":map[string]any{"name":"site-observatory","version":"0.8.0"},
+   "serverInfo":map[string]any{"name":"site-observatory","version":version.Current},
   }
  case "ping":result=map[string]any{}
  case "tools/list":result=map[string]any{"tools":tools}

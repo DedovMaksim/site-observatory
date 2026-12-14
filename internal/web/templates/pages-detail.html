@@ -1,7 +1,7 @@
 {{define "pages-detail.html"}}{{template "head" .}}
 <div class="heading"><div><h1>Аудит страниц: {{.Monitor.Name}}</h1><p class="muted">{{.Monitor.URL}}</p></div><a href="/pages">← Все сайты</a></div>
 <div class="card page-audit-overview">
-<div class="cardhead"><h2>Прогресс обхода</h2><span class="muted">Проверка новых URL и повторный обход не чаще раза в сутки</span></div>
+<div class="cardhead"><h2>Прогресс обхода</h2><span class="muted">Плановый обход через 24 часа после проверки</span></div>
 <div class="page-progress-heading"><strong>{{.PageAuditConfig.Checked}} / {{.PageAuditConfig.Total}} страниц</strong><strong>{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</strong></div>
 <progress class="page-progress" max="{{if gt .PageAuditConfig.Total 0}}{{.PageAuditConfig.Total}}{{else}}1{{end}}" value="{{.PageAuditConfig.Checked}}">{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</progress>
 <div class="page-issue-summary">
@@ -11,6 +11,16 @@
 <div><span class="muted">Нет Canonical</span><strong>{{.PageAuditIssues.Canonical}}</strong></div>
 <div><span class="muted">Другой Canonical</span><strong>{{.PageAuditIssues.CanonicalMismatch}}</strong></div>
 </div>
+<div class="page-issue-summary">
+<div><span class="muted">Расширенная проверка</span><strong>{{.PageAuditIssues.ExtendedKnown}}</strong></div>
+<div><span class="muted">Нет Description</span><strong>{{.PageAuditIssues.Description}}</strong></div>
+<div><span class="muted">Нет H1</span><strong>{{.PageAuditIssues.H1}}</strong></div>
+<div><span class="muted">Несколько Description</span><strong>{{.PageAuditIssues.MultipleDescription}}</strong></div>
+<div><span class="muted">Несколько H1</span><strong>{{.PageAuditIssues.MultipleH1}}</strong></div>
+<div><span class="muted">Пустые заголовки</span><strong>{{.PageAuditIssues.EmptyHeadings}}</strong></div>
+<div><span class="muted">Пропуск уровней</span><strong>{{.PageAuditIssues.HeadingSkips}}</strong></div>
+</div>
+<p class="muted">Расширенные показатели относятся только к успешно проверенному HTML. Несколько H1 и пропуски уровней — рекомендации.</p>
 <div class="page-alert-health">
 <strong>Telegram-предупреждения:</strong> <span class="muted">Ожидают повторной проверки:</span> <strong>{{.PageAlertPending}}</strong> · <span class="muted">Активные подтверждённые:</span> <strong class="{{if gt .PageAlertActive 0}}down{{else}}up{{end}}">{{.PageAlertActive}}</strong>
 <p class="muted">Новые HTTP-ошибки, noindex и исчезновение Title подтверждаются повторной проверкой примерно через 2 минуты. Временные сбои не вызывают уведомления. Изменение обычного Title и Canonical записывается в историю без тревоги.</p>
@@ -18,6 +28,17 @@
 <p class="muted">Счётчики относятся только к уже проверенным страницам. Noindex и другой Canonical требуют проверки, но не всегда являются ошибками.</p>
 </div>
 
+<div class="card">
+<div class="cardhead"><h2>Ручной переобход</h2><a href="/pages/{{.Monitor.ID}}?filter={{.PageFilter}}&q={{.PageSearch}}&page={{.PageAuditPage.Page}}">Обновить прогресс</a></div>
+{{if .PageManualAllowed}}<form method="post" action="/pages/{{.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="scope" value="site"><input type="hidden" name="filter" value="{{.PageFilter}}"><input type="hidden" name="q" value="{{.PageSearch}}"><input type="hidden" name="page" value="{{.PageAuditPage.Page}}"><button type="submit" {{if and .PageManual.FullSite (gt .PageManual.Pending 0)}}disabled{{end}}>Переобойти сайт</button></form>{{else}}<p class="muted">Для запуска включите мониторинг сайта, sitemap и страниц.</p>{{end}}
+{{with .PageManual}}{{if .StartedAt}}
+<p>{{if .Paused}}Приостановлен{{else if gt .Pending 0}}Выполняется{{else}}Завершён{{end}} · Начало (UTC): {{.StartedAt}}{{if .FinishedAt}} · Завершение: {{.FinishedAt}}{{end}}</p>
+<div class="page-progress-heading"><strong>{{$.PageManualDone}} / {{.Total}}</strong><strong>{{percent $.PageManualDone .Total}}%</strong></div>
+<progress class="page-progress" max="{{if gt .Total 0}}{{.Total}}{{else}}1{{end}}" value="{{$.PageManualDone}}"></progress>
+<p>Обработано: {{.Completed}} · В очереди: {{.Pending}} · Пропущено: {{.Skipped}}</p>
+{{end}}{{end}}
+<p class="muted">До 5 страниц в минуту на все сайты. Предыдущие результаты доступны до новой проверки.</p>
+</div>
 <div class="card">
 <div class="cardhead"><h2>Страницы</h2><span class="muted">Найдено: {{.PageAuditPage.Total}} · По 25 на страницу</span></div>
 <form method="get" action="/pages/{{.Monitor.ID}}" class="page-audit-filters">
@@ -32,6 +53,13 @@
 <option value="title" {{if eq .PageFilter "title"}}selected{{end}}>Нет Title</option>
 <option value="canonical" {{if eq .PageFilter "canonical"}}selected{{end}}>Нет Canonical</option>
 <option value="mismatch" {{if eq .PageFilter "mismatch"}}selected{{end}}>Canonical не совпадает с URL</option>
+<option value="description" {{if eq .PageFilter "description"}}selected{{end}}>Нет или пустой Description</option>
+<option value="h1" {{if eq .PageFilter "h1"}}selected{{end}}>Нет или пустой H1</option>
+<option value="multiple-description" {{if eq .PageFilter "multiple-description"}}selected{{end}}>Несколько Description</option>
+<option value="multiple-h1" {{if eq .PageFilter "multiple-h1"}}selected{{end}}>Несколько H1</option>
+<option value="empty-headings" {{if eq .PageFilter "empty-headings"}}selected{{end}}>Пустые заголовки</option>
+<option value="heading-skips" {{if eq .PageFilter "heading-skips"}}selected{{end}}>Пропуск уровней</option>
+<option value="extended-unknown" {{if eq .PageFilter "extended-unknown"}}selected{{end}}>Новые данные недоступны</option>
 </select>
 </label>
 <button type="submit">Применить</button>
@@ -49,9 +77,17 @@
 <dt>Title</dt><dd>{{if .Title}}{{.Title}}{{else}}—{{end}}</dd>
 <dt>Canonical</dt><dd class="break-text">{{if .Canonical}}{{.Canonical}}{{else}}—{{end}}</dd>
 <dt>Meta / X-Robots-Tag</dt><dd class="break-text">{{if .Robots}}{{.Robots}}{{else}}Не задано (само по себе не ошибка){{end}}</dd>
+{{if .ExtendedKnown}}
+<dt>Description</dt><dd class="break-text">{{if .Description}}{{.Description}}{{else}}—{{end}} ({{.DescriptionLength}} символов; тегов: {{.DescriptionCount}})</dd>
+<dt>Первый H1</dt><dd class="break-text">{{if .H1}}{{.H1}}{{else}}—{{end}}</dd>
+<dt>H1–H6</dt><dd>H1: {{index .HeadingCounts 0}} · H2: {{index .HeadingCounts 1}} · H3: {{index .HeadingCounts 2}} · H4: {{index .HeadingCounts 3}} · H5: {{index .HeadingCounts 4}} · H6: {{index .HeadingCounts 5}}</dd>
+<dt>Пустые заголовки</dt><dd>{{.EmptyHeadings}}</dd>
+<dt>Пропуски уровней</dt><dd>{{.HeadingLevelSkips}}</dd>
+{{else}}<dt>Расширенные SEO-данные</dt><dd>Недоступны до успешной проверки HTML</dd>{{end}}
 {{if .Error}}<dt>Ошибка проверки</dt><dd class="down">{{.Error}}</dd>{{end}}
 </dl>
 </details>
+{{if $.PageManualAllowed}}<form method="post" action="/pages/{{$.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="scope" value="url"><input type="hidden" name="url" value="{{.URL}}"><input type="hidden" name="filter" value="{{$.PageFilter}}"><input type="hidden" name="q" value="{{$.PageSearch}}"><input type="hidden" name="page" value="{{$.PageAuditPage.Page}}"><button type="submit">Перепроверить URL</button></form>{{end}}
 </td>
 <td>{{if .HTTPProblem}}<span class="down">{{.Status}}</span>{{else}}<span class="up">{{.Status}}</span>{{end}}</td>
 <td><div class="page-audit-flags">
@@ -59,7 +95,15 @@
 {{if .Noindex}}<span class="page-audit-flag flag-warning">Noindex</span>{{end}}
 {{if .MissingTitle}}<span class="page-audit-flag flag-warning">Нет Title</span>{{end}}
 {{if .MissingCanonical}}<span class="page-audit-flag flag-warning">Нет Canonical</span>{{else if .CanonicalMismatch}}<span class="page-audit-flag flag-warning">Другой Canonical</span>{{end}}
-{{if and (not .HTTPProblem) (not .Noindex) (not .MissingTitle) (not .MissingCanonical) (not .CanonicalMismatch)}}<span class="up">Без замечаний</span>{{end}}
+{{if .ExtendedKnown}}
+{{if eq .DescriptionLength 0}}<span class="page-audit-flag flag-warning">Нет Description</span>{{end}}
+{{if or (eq (index .HeadingCounts 0) 0) (eq .H1 "")}}<span class="page-audit-flag flag-warning">Нет H1</span>{{end}}
+{{if gt .DescriptionCount 1}}<span class="page-audit-flag flag-warning">Несколько Description</span>{{end}}
+{{if gt (index .HeadingCounts 0) 1}}<span class="page-audit-flag flag-warning">Несколько H1</span>{{end}}
+{{if gt .EmptyHeadings 0}}<span class="page-audit-flag flag-warning">Пустые заголовки</span>{{end}}
+{{if gt .HeadingLevelSkips 0}}<span class="page-audit-flag flag-warning">Пропуск уровней</span>{{end}}
+{{if and (not .HTTPProblem) (not .Noindex) (not .MissingTitle) (not .MissingCanonical) (not .CanonicalMismatch) (gt .DescriptionLength 0) (eq .DescriptionCount 1) (eq (index .HeadingCounts 0) 1) (ne .H1 "") (eq .EmptyHeadings 0) (eq .HeadingLevelSkips 0)}}<span class="up">Без замечаний</span>{{end}}
+{{else}}<span class="muted">Расширенные данные недоступны</span>{{end}}
 </div></td>
 <td class="page-audit-time">{{.CheckedAt}}</td>
 </tr>

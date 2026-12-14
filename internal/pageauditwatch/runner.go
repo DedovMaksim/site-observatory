@@ -3,6 +3,7 @@ package pageauditwatch
 import (
  "context"
  "log"
+ "net/http"
  "strings"
  "time"
 
@@ -10,8 +11,11 @@ import (
  "example.com/site-observatory/internal/sitemap"
  "example.com/site-observatory/internal/storage"
 )
-type Runner struct {DB *storage.DB}
-func New(db *storage.DB)*Runner{return &Runner{DB:db}}
+type Runner struct {
+ DB *storage.DB
+ fetchPage func(context.Context,string,string)(int,string,http.Header,error)
+}
+func New(db *storage.DB)*Runner{return &Runner{DB:db,fetchPage:sitemap.FetchPage}}
 func(r *Runner) Run(ctx context.Context){
  r.tick(ctx)
  ticker:=time.NewTicker(time.Minute);defer ticker.Stop()
@@ -26,8 +30,13 @@ func(r *Runner) tick(ctx context.Context){
    t:=time.NewTimer(2*time.Second)
    select{case <-ctx.Done():t.Stop();return;case <-t.C:}
   }
+  ready,err:=r.DB.PageAuditTargetReady(ctx,item)
+  if err!=nil{log.Printf("page audit target: %v",err);continue}
+  if !ready{continue}
   pageCtx,cancel:=context.WithTimeout(ctx,15*time.Second)
-  code,body,headers,e:=sitemap.FetchPage(pageCtx,item.SiteURL,item.URL)
+  fetch:=r.fetchPage
+  if fetch==nil{fetch=sitemap.FetchPage}
+  code,body,headers,e:=fetch(pageCtx,item.SiteURL,item.URL)
   cancel()
   if ctx.Err()!=nil{return}
   result:=storage.PageAuditResult{URL:item.URL,Status:code}
@@ -41,7 +50,17 @@ func(r *Runner) tick(ctx context.Context){
    result.Canonical=meta.Canonical
    result.Robots=meta.Robots
    result.Noindex=pageaudit.Noindex(meta.Robots)
+   if result.IsHTML && code>=200 && code<300 && strings.TrimSpace(body)!="" {
+    result.ExtendedKnown=true
+    result.Description=meta.Description
+    result.DescriptionCount=meta.DescriptionCount
+    result.DescriptionLength=meta.DescriptionLength
+    result.H1=meta.H1
+    result.HeadingCounts=meta.HeadingCounts
+    result.EmptyHeadings=meta.EmptyHeadings
+    result.HeadingLevelSkips=meta.HeadingLevelSkips
+   }
   }
-  if err=r.DB.SavePageAudit(ctx,item.MonitorID,result);err!=nil{log.Printf("page audit save: %v",err)}
+  if err=r.DB.SaveQueuedPageAudit(ctx,item,result);err!=nil{log.Printf("page audit save: %v",err)}
  }
 }

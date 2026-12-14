@@ -85,12 +85,12 @@ func(h *Handler) seo(w http.ResponseWriter,r *http.Request){
  id,ok:=parseID(w,r);if !ok{return}
  n,offset,ok:=pagination(w,r,100);if !ok{return}
  q:=r.URL.Query()
- filter:=observatory.SEOFilter{Limit:n,Offset:offset,Canonical:q.Get("canonical"),Title:q.Get("title")}
+ filter:=observatory.SEOFilter{Limit:n,Offset:offset,Canonical:q.Get("canonical"),Title:q.Get("title"),Description:q.Get("description"),H1:q.Get("h1"),ExtendedIssue:q.Get("extended_issue")}
  if filter.Canonical!=""&&filter.Canonical!="missing"&&filter.Canonical!="present"&&filter.Canonical!="mismatch"{sendError(w,400,"invalid_canonical_filter");return}
  if filter.Title!=""&&filter.Title!="missing"&&filter.Title!="present"{sendError(w,400,"invalid_title_filter");return}
  if raw:=q.Get("http_status");raw!=""{v,e:=strconv.Atoi(raw);if e!=nil||(v!=0&&(v<100||v>599)){sendError(w,400,"invalid_http_status");return};filter.HTTPStatus=&v}
  if raw:=q.Get("noindex");raw!=""{if raw!="true"&&raw!="false"{sendError(w,400,"invalid_noindex");return};v:=raw=="true";filter.Noindex=&v}
- if q.Has("description"){sendError(w,400,"unsupported_description_filter");return}
+ if !observatory.SEOExtendedFiltersValid(filter){sendError(w,400,"invalid_extended_seo_filter");return}
  values,e:=h.svc.SEOIssuesPage(id,filter)
  if errors.Is(e,sql.ErrNoRows){sendError(w,404,"monitor_not_found");return}
  if e!=nil{internal(w);return}
