@@ -3,7 +3,12 @@
 <div class="card page-audit-overview">
 <div class="cardhead"><h2>Прогресс обхода</h2><span class="muted">Плановый обход через 24 часа после проверки</span></div>
 <div class="page-progress-heading"><strong>{{.PageAuditConfig.Checked}} / {{.PageAuditConfig.Total}} страниц</strong><strong>{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</strong></div>
-<progress class="page-progress" max="{{if gt .PageAuditConfig.Total 0}}{{.PageAuditConfig.Total}}{{else}}1{{end}}" value="{{.PageAuditConfig.Checked}}">{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</progress>
+<progress class="page-progress" aria-label="Основной обход" max="{{if gt .PageAuditConfig.Total 0}}{{.PageAuditConfig.Total}}{{else}}1{{end}}" value="{{.PageAuditConfig.Checked}}">{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</progress>
+<h3 class="seo-severity-heading">Покрытие расширенными SEO-данными</h3>
+<div class="page-progress-heading"><strong>{{.PageExtendedKnown}} / {{.PageAuditConfig.Total}} страниц</strong><strong>{{percent .PageExtendedKnown .PageAuditConfig.Total}}%</strong></div>
+<progress class="page-progress" aria-label="Покрытие расширенными SEO-данными" max="{{if gt .PageAuditConfig.Total 0}}{{.PageAuditConfig.Total}}{{else}}1{{end}}" value="{{.PageExtendedKnown}}">{{percent .PageExtendedKnown .PageAuditConfig.Total}}%</progress>
+<p class="muted">Без расширенных данных: {{.PageExtendedMissing}} из sitemap, в том числе {{.PageExtendedUnknownChecked}} уже проверенных (<a href="/pages/{{.Monitor.ID}}?filter=extended-unknown#page-audit-results">показать</a>). Ещё не проверено: {{.PageUnchecked}}.</p>
+<details class="seo-metric-help"><summary>Что означает покрытие?</summary><small>Доля URL текущего sitemap с сохранёнными расширенными данными успешной проверки HTML. Отсутствие данных может быть связано с ожиданием обхода, ошибкой запроса или ответом не в формате HTML. Покрытие не является показателем завершения ручного переобхода и не обязано достигать 100%.</small></details>
 <h3 class="seo-severity-heading">Ошибки доступности</h3>
 <div class="page-issue-summary seo-severity-danger">
 <div><span class="muted">HTTP-ошибки</span><details class="seo-metric-help"><summary aria-label="Пояснение: HTTP-ошибки">ⓘ</summary><small>Страницы с HTTP-ошибками или сетевым сбоем при проверке.</small></details><strong class="{{if gt .PageAuditIssues.HTTP 0}}down{{else}}up{{end}}"><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=http#page-audit-results" {{if eq .PageFilter "http"}}aria-current="true"{{end}}>{{.PageAuditIssues.HTTP}}</a></strong></div>
@@ -23,10 +28,6 @@
 <div><span class="muted">Несколько H1</span><details class="seo-metric-help"><summary aria-label="Пояснение: Несколько H1">ⓘ</summary><small>Обнаружено более одного H1. Само по себе это не означает SEO-ошибку.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=multiple-h1#page-audit-results" {{if eq .PageFilter "multiple-h1"}}aria-current="true"{{end}}>{{.PageAuditIssues.MultipleH1}}</a></strong></div>
 <div><span class="muted">Пустые заголовки H1–H6</span><details class="seo-metric-help"><summary aria-label="Пояснение: Пустые заголовки H1–H6">ⓘ</summary><small>Обнаружены HTML-заголовки без текста.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=empty-headings#page-audit-results" {{if eq .PageFilter "empty-headings"}}aria-current="true"{{end}}>{{.PageAuditIssues.EmptyHeadings}}</a></strong></div>
 <div><span class="muted">Пропуск уровней заголовков</span><details class="seo-metric-help"><summary aria-label="Пояснение: Пропуск уровней заголовков">ⓘ</summary><small>Например, после H2 следует H4, минуя H3. Возврат от H4 к H2 допустим. Это диагностическое замечание.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=heading-skips#page-audit-results" {{if eq .PageFilter "heading-skips"}}aria-current="true"{{end}}>{{.PageAuditIssues.HeadingSkips}}</a></strong></div>
-</div>
-<h3 class="seo-severity-heading">Информация</h3>
-<div class="page-issue-summary seo-severity-info">
-<div><span class="muted">Расширенная проверка</span><details class="seo-metric-help"><summary aria-label="Пояснение: Расширенная проверка">ⓘ</summary><small>Количество страниц с сохранёнными расширенными данными успешной проверки HTML.</small></details><strong>{{.PageAuditIssues.ExtendedKnown}}</strong></div>
 </div>
 <p class="muted">Расширенные показатели относятся только к успешно проверенному HTML. Категории отражают приоритет ручной проверки, а не гарантированное влияние на позиции.</p>
 <div class="page-alert-health">

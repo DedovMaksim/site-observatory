@@ -53,6 +53,7 @@ func(s *Server) pageAuditDetail(w http.ResponseWriter,r *http.Request){
  sitemap,e:=s.DB.SitemapForMonitor(id)
  if e!=nil{http.Error(w,"database error",500);return}
  v:=view{PageManual:progress,PageManualAllowed:monitor.Enabled&&config.Enabled&&sitemap.Enabled&&config.Total>0,PageManualDone:progress.Completed+progress.Skipped,Title:"Аудит страниц",Monitor:monitor,PageAuditPage:page,PageAuditConfig:config,PageAuditIssues:issues,PageFilter:filter,PageSearch:search,PageAuditEvents:events,PageAlertPending:alertPending,PageAlertActive:alertActive}
+ v.PageExtendedKnown,v.PageExtendedMissing,v.PageExtendedUnknownChecked,v.PageUnchecked=pageCoverage(config.Total,config.Checked,issues.ExtendedKnown)
  v.PageBefore=page.Page-1
  v.PageAfter=page.Page+1
  s.render(w,r,"pages-detail.html",v)
@@ -74,4 +75,12 @@ func(s *Server) pageAuditRecrawl(w http.ResponseWriter,r *http.Request){
  dest:="/pages/"+strconv.FormatInt(id,10)
  if len(q)>0{dest+="?"+q.Encode()}
  http.Redirect(w,r,dest,http.StatusSeeOther)
+}
+
+// Clamp independently read counters to maintain coherent UI during concurrent scans.
+func pageCoverage(total,checked,known int)(int,int,int,int){
+ total=max(0,total)
+ checked=max(0,min(total,checked))
+ known=max(0,min(checked,known))
+ return known,total-known,checked-known,total-checked
 }

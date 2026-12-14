@@ -74,6 +74,7 @@ type view struct {
 	PageAuditPage storage.PageAuditPage
 	PageAuditIssues storage.PageAuditIssueCounts
 	PageAuditConfig storage.PageAuditConfig
+	PageExtendedKnown, PageExtendedMissing, PageExtendedUnknownChecked, PageUnchecked int
 	PageManual storage.PageAuditManualProgress
 	PageManualAllowed bool
 	PageManualDone int
