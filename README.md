@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.10.1 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.10.2 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -54,6 +54,10 @@ Before updating an existing installation, back up the entire persistent data dir
 - Responsive controls, keyboard-accessible links and horizontally scrollable tables improve the audit interface on narrow screens.
 
 No database schema migration, crawler policy, notification policy or public REST/MCP contract change is introduced by this patch. The internal session-authenticated progress endpoint is read-only. Verify progress polling, mobile layouts and both themes in a browser after deployment.
+
+## UI Polish (v0.10.2)
+
+The SEO overview uses side-by-side crawl and extended coverage indicators on wide screens, compact severity cards and full-card filter links. Help controls remain independently keyboard accessible. Zero counts are neutral before relevant audit data exists and green when data is available. The responsive layout retains the existing light and dark themes. Progress polling, crawler behavior, database schema and public API contracts are unchanged.
 
 ## Quick start — Windows / Git Bash
 
@@ -254,7 +258,7 @@ go build ./cmd/mcp
 
 GitHub Actions runs static checks, race-enabled tests and cross-builds for Windows AMD64, Linux AMD64 and Linux ARM64. **Passing CI does not replace production smoke tests.**
 
-The project is currently an evolving **v0.10.1 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
+The project is currently an evolving **v0.10.2 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
 
 ## Author and licensing
 

@@ -48,6 +48,7 @@ func TestRecrawlWebAuthenticationAndRendering(t *testing.T){
  if w:=request("POST",path,form,true,"");w.Code!=303||!strings.Contains(w.Header().Get("Location"),"q=Title"){t.Fatal(w.Code,w.Header())}
  w:=request("GET","/pages/1",nil,true,"")
  for _,want:=range []string{"Переобойти сайт","Перепроверить URL","В очереди: 1","Heading","&lt;script&gt;alert(1)&lt;/script&gt;","Изменения метаданных и статусов"}{if w.Code!=200||!strings.Contains(w.Body.String(),want){t.Fatalf("missing %q: %d %s",want,w.Code,w.Body.String())}}
+ for _,marker:=range []string{"seo-progress-grid","seo-metric-card","seo-card-help","data-progress-bar=\"known\""}{if !strings.Contains(w.Body.String(),marker){t.Fatalf("missing compact UI marker %s",marker)}}
  for _,filter:=range []string{"http","noindex","title","canonical","mismatch","description","h1","multiple-description","multiple-h1","empty-headings","heading-skips","extended-unknown"}{
   if !strings.Contains(w.Body.String(),"?filter="+filter+"#page-audit-results"){t.Fatalf("missing counter link %s",filter)}
   if filtered:=request("GET","/pages/1?filter="+filter,nil,true,"");filtered.Code!=200{t.Fatalf("filter %s: %d",filter,filtered.Code)}
