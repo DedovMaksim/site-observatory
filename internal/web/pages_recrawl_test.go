@@ -2,6 +2,7 @@ package web
 
 import (
  "context"
+ "encoding/json"
  "net/http"
  "net/http/httptest"
  "net/url"
@@ -48,4 +49,9 @@ func TestRecrawlWebAuthenticationAndRendering(t *testing.T){
  w:=request("GET","/pages/1",nil,true,"")
  for _,want:=range []string{"Переобойти сайт","Перепроверить URL","В очереди: 1","Heading","&lt;script&gt;alert(1)&lt;/script&gt;","Изменения метаданных и статусов"}{if w.Code!=200||!strings.Contains(w.Body.String(),want){t.Fatalf("missing %q: %d %s",want,w.Code,w.Body.String())}}
  if strings.Contains(w.Body.String(),"<script>alert(1)</script>"){t.Fatal("unescaped metadata")}
+ if w:=request("GET","/pages/1/progress",nil,false,"");w.Code!=303{t.Fatal("progress auth",w.Code)}
+ if w:=request("GET","/pages/999/progress",nil,true,"");w.Code!=404{t.Fatal("progress missing",w.Code)}
+ w=request("GET","/pages/1/progress",nil,true,"")
+ var progress pageProgressResponse
+ if w.Code!=200||w.Header().Get("Cache-Control")!="no-store"||json.Unmarshal(w.Body.Bytes(),&progress)!=nil||progress.Total!=1||progress.Checked!=1||progress.Known!=1||progress.Manual.Pending!=1||!progress.ManualAllowed{t.Fatalf("unexpected progress: %d %s",w.Code,w.Body.String())}
 }

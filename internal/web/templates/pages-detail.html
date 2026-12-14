@@ -1,13 +1,14 @@
 {{define "pages-detail.html"}}{{template "head" .}}
 <div class="heading"><div><h1>Аудит страниц: {{.Monitor.Name}}</h1><p class="muted">{{.Monitor.URL}}</p></div><a href="/pages">← Все сайты</a></div>
-<div class="card page-audit-overview">
+<div class="card page-audit-overview" data-page-progress-url="/pages/{{.Monitor.ID}}/progress">
+<p class="muted" data-progress-status hidden>Автообновление каждые 30 секунд</p>
 <div class="cardhead"><h2>Прогресс обхода</h2><span class="muted">Плановый обход через 24 часа после проверки</span></div>
-<div class="page-progress-heading"><strong>{{.PageAuditConfig.Checked}} / {{.PageAuditConfig.Total}} страниц</strong><strong>{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</strong></div>
-<progress class="page-progress" aria-label="Основной обход" max="{{if gt .PageAuditConfig.Total 0}}{{.PageAuditConfig.Total}}{{else}}1{{end}}" value="{{.PageAuditConfig.Checked}}">{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</progress>
+<div class="page-progress-heading"><strong data-progress-text="checked">{{.PageAuditConfig.Checked}} / {{.PageAuditConfig.Total}} страниц</strong><strong data-progress-percent="checked">{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</strong></div>
+<progress class="page-progress" data-progress-bar="checked" aria-label="Основной обход" max="{{if gt .PageAuditConfig.Total 0}}{{.PageAuditConfig.Total}}{{else}}1{{end}}" value="{{.PageAuditConfig.Checked}}">{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</progress>
 <h3 class="seo-severity-heading">Покрытие расширенными SEO-данными</h3>
-<div class="page-progress-heading"><strong>{{.PageExtendedKnown}} / {{.PageAuditConfig.Total}} страниц</strong><strong>{{percent .PageExtendedKnown .PageAuditConfig.Total}}%</strong></div>
-<progress class="page-progress" aria-label="Покрытие расширенными SEO-данными" max="{{if gt .PageAuditConfig.Total 0}}{{.PageAuditConfig.Total}}{{else}}1{{end}}" value="{{.PageExtendedKnown}}">{{percent .PageExtendedKnown .PageAuditConfig.Total}}%</progress>
-<p class="muted">Без расширенных данных: {{.PageExtendedMissing}} из sitemap, в том числе {{.PageExtendedUnknownChecked}} уже проверенных (<a href="/pages/{{.Monitor.ID}}?filter=extended-unknown#page-audit-results">показать</a>). Ещё не проверено: {{.PageUnchecked}}.</p>
+<div class="page-progress-heading"><strong data-progress-text="known">{{.PageExtendedKnown}} / {{.PageAuditConfig.Total}} страниц</strong><strong data-progress-percent="known">{{percent .PageExtendedKnown .PageAuditConfig.Total}}%</strong></div>
+<progress class="page-progress" data-progress-bar="known" aria-label="Покрытие расширенными SEO-данными" max="{{if gt .PageAuditConfig.Total 0}}{{.PageAuditConfig.Total}}{{else}}1{{end}}" value="{{.PageExtendedKnown}}">{{percent .PageExtendedKnown .PageAuditConfig.Total}}%</progress>
+<p class="muted">Без расширенных данных: <span data-progress-count="missing">{{.PageExtendedMissing}}</span> из sitemap, в том числе <span data-progress-count="unknown">{{.PageExtendedUnknownChecked}}</span> уже проверенных (<a href="/pages/{{.Monitor.ID}}?filter=extended-unknown#page-audit-results">показать</a>). Ещё не проверено: <span data-progress-count="unchecked">{{.PageUnchecked}}</span>.</p>
 <details class="seo-metric-help"><summary>Что означает покрытие?</summary><small>Доля URL текущего sitemap с сохранёнными расширенными данными успешной проверки HTML. Отсутствие данных может быть связано с ожиданием обхода, ошибкой запроса или ответом не в формате HTML. Покрытие не является показателем завершения ручного переобхода и не обязано достигать 100%.</small></details>
 <h3 class="seo-severity-heading">Ошибки доступности</h3>
 <div class="page-issue-summary seo-severity-danger">
@@ -39,13 +40,15 @@
 
 <div class="card">
 <div class="cardhead"><h2>Ручной переобход</h2><a href="/pages/{{.Monitor.ID}}?filter={{.PageFilter}}&q={{.PageSearch}}&page={{.PageAuditPage.Page}}">Обновить прогресс</a></div>
-{{if .PageManualAllowed}}<form method="post" action="/pages/{{.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="scope" value="site"><input type="hidden" name="filter" value="{{.PageFilter}}"><input type="hidden" name="q" value="{{.PageSearch}}"><input type="hidden" name="page" value="{{.PageAuditPage.Page}}"><button type="submit" {{if and .PageManual.FullSite (gt .PageManual.Pending 0)}}disabled{{end}}>Переобойти сайт</button></form>{{else}}<p class="muted">Для запуска включите мониторинг сайта, sitemap и страниц.</p>{{end}}
-{{with .PageManual}}{{if .StartedAt}}
-<p>{{if .Paused}}Приостановлен{{else if gt .Pending 0}}Выполняется{{else}}Завершён{{end}} · Начало (UTC): {{.StartedAt}}{{if .FinishedAt}} · Завершение: {{.FinishedAt}}{{end}}</p>
-<div class="page-progress-heading"><strong>{{$.PageManualDone}} / {{.Total}}</strong><strong>{{percent $.PageManualDone .Total}}%</strong></div>
-<progress class="page-progress" max="{{if gt .Total 0}}{{.Total}}{{else}}1{{end}}" value="{{$.PageManualDone}}"></progress>
-<p>Обработано: {{.Completed}} · В очереди: {{.Pending}} · Пропущено: {{.Skipped}}</p>
-{{end}}{{end}}
+{{if .PageManualAllowed}}<form method="post" action="/pages/{{.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="scope" value="site"><input type="hidden" name="filter" value="{{.PageFilter}}"><input type="hidden" name="q" value="{{.PageSearch}}"><input type="hidden" name="page" value="{{.PageAuditPage.Page}}"><button data-progress-recrawl type="submit" {{if and .PageManual.FullSite (gt .PageManual.Pending 0)}}disabled{{end}}>Переобойти сайт</button></form>{{else}}<p class="muted">Для запуска включите мониторинг сайта, sitemap и страниц.</p>{{end}}
+<div data-manual-progress {{if not .PageManual.StartedAt}}hidden{{end}}>
+{{with .PageManual}}
+<p data-manual-state>{{if .Paused}}Приостановлен{{else if gt .Pending 0}}Выполняется{{else}}Завершён{{end}} · Начало (UTC): {{.StartedAt}}{{if .FinishedAt}} · Завершение: {{.FinishedAt}}{{end}}</p>
+<div class="page-progress-heading"><strong data-progress-text="manual">{{$.PageManualDone}} / {{.Total}}</strong><strong data-progress-percent="manual">{{percent $.PageManualDone .Total}}%</strong></div>
+<progress class="page-progress" data-progress-bar="manual" aria-label="Ручной переобход" max="{{if gt .Total 0}}{{.Total}}{{else}}1{{end}}" value="{{$.PageManualDone}}"></progress>
+<p data-manual-counts>Обработано: {{.Completed}} · В очереди: {{.Pending}} · Пропущено: {{.Skipped}}</p>
+{{end}}
+</div>
 <p class="muted">До 5 страниц в минуту на все сайты. Предыдущие результаты доступны до новой проверки.</p>
 </div>
 <div class="card" id="page-audit-results">

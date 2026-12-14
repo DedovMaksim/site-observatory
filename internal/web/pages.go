@@ -2,6 +2,7 @@ package web
 
 import (
  "database/sql"
+ "encoding/json"
  "errors"
  "net/http"
  "net/url"
@@ -83,4 +84,39 @@ func pageCoverage(total,checked,known int)(int,int,int,int){
  checked=max(0,min(total,checked))
  known=max(0,min(checked,known))
  return known,total-known,checked-known,total-checked
+}
+
+type pageProgressResponse struct {
+ Total int
+ Checked int
+ Known int
+ Missing int
+ UnknownChecked int
+ Unchecked int
+ Manual storage.PageAuditManualProgress
+ ManualAllowed bool
+}
+
+func(s *Server) pageAuditProgress(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
+ id,e:=strconv.ParseInt(r.PathValue("id"),10,64)
+ if e!=nil||id<=0{http.NotFound(w,r);return}
+ monitor,e:=s.DB.Monitor(id)
+ if errors.Is(e,sql.ErrNoRows){http.NotFound(w,r);return}
+ if e!=nil{http.Error(w,"database error",500);return}
+ configs,e:=s.DB.PageAuditConfigs()
+ if e!=nil{http.Error(w,"database error",500);return}
+ var config storage.PageAuditConfig
+ for _,v:=range configs{if v.MonitorID==id{config=v;break}}
+ issues,e:=s.DB.PageAuditIssueCounts(id)
+ if e!=nil{http.Error(w,"database error",500);return}
+ manual,e:=s.DB.PageAuditManualProgress(id)
+ if e!=nil{http.Error(w,"database error",500);return}
+ sitemap,e:=s.DB.SitemapForMonitor(id)
+ if e!=nil{http.Error(w,"database error",500);return}
+ total:=max(0,config.Total)
+ checked:=max(0,min(total,config.Checked))
+ known,missing,unknown,unchecked:=pageCoverage(total,checked,issues.ExtendedKnown)
+ w.Header().Set("Content-Type","application/json")
+ _=json.NewEncoder(w).Encode(pageProgressResponse{total,checked,known,missing,unknown,unchecked,manual,monitor.Enabled&&config.Enabled&&sitemap.Enabled&&total>0})
 }
