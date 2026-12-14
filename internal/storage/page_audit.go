@@ -85,6 +85,23 @@ func(d *DB) MigratePageAudit()error{
  UNIQUE(monitor_id,url),
  FOREIGN KEY(monitor_id,url) REFERENCES sitemap_urls(monitor_id,url) ON DELETE CASCADE
  );
+ CREATE TABLE IF NOT EXISTS page_audit_manual_progress(
+ monitor_id INTEGER PRIMARY KEY REFERENCES monitors(id) ON DELETE CASCADE,
+ started_at TEXT NOT NULL,
+ full_site INTEGER NOT NULL DEFAULT 0,
+ total INTEGER NOT NULL DEFAULT 0,
+ completed INTEGER NOT NULL DEFAULT 0,
+ skipped INTEGER NOT NULL DEFAULT 0,
+ finished_at TEXT NOT NULL DEFAULT ''
+ );
+ INSERT OR IGNORE INTO page_audit_manual_progress(monitor_id,started_at,total)
+ SELECT monitor_id,strftime('%Y-%m-%dT%H:%M:%SZ','now'),COUNT(*) FROM page_audit_manual_queue GROUP BY monitor_id;
+ CREATE TRIGGER IF NOT EXISTS page_audit_manual_removed AFTER DELETE ON page_audit_manual_queue
+ BEGIN
+ UPDATE page_audit_manual_progress SET skipped=skipped+1,
+ finished_at=CASE WHEN NOT EXISTS(SELECT 1 FROM page_audit_manual_queue WHERE monitor_id=OLD.monitor_id) THEN strftime('%Y-%m-%dT%H:%M:%SZ','now') ELSE '' END
+ WHERE monitor_id=OLD.monitor_id;
+ END;
  CREATE INDEX IF NOT EXISTS idx_page_audit_manual_priority ON page_audit_manual_queue(priority DESC,id);
  CREATE INDEX IF NOT EXISTS idx_page_audit_due ON page_audit_results(monitor_id,checked_at);
  CREATE TABLE IF NOT EXISTS page_audit_events(
@@ -200,7 +217,14 @@ func(d *DB) savePageAudit(ctx context.Context,id int64,v PageAuditResult,manualI
  _,err=tx.ExecContext(ctx,`DELETE FROM page_audit_events WHERE monitor_id=? AND id NOT IN (SELECT id FROM page_audit_events WHERE monitor_id=? ORDER BY id DESC LIMIT 500)`,id,id)
  if err!=nil{return err}
  if manualID!=0 {
-  if _,err=tx.ExecContext(ctx,"DELETE FROM page_audit_manual_queue WHERE id=? AND monitor_id=? AND url=?",manualID,id,v.URL);err!=nil{return err}
+  removed,err:=tx.ExecContext(ctx,"DELETE FROM page_audit_manual_queue WHERE id=? AND monitor_id=? AND url=?",manualID,id,v.URL)
+  if err!=nil{return err}
+  n,err:=removed.RowsAffected();if err!=nil{return err}
+  if n==1 {
+   // The deletion trigger counts all removals, including sitemap cascades.
+   // A saved check converts this removal from skipped to completed.
+   if _,err=tx.ExecContext(ctx,"UPDATE page_audit_manual_progress SET skipped=skipped-1,completed=completed+1 WHERE monitor_id=?",id);err!=nil{return err}
+  }
  }
  return tx.Commit()
 }
