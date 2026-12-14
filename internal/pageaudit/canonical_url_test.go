@@ -46,3 +46,10 @@ func TestCanonicalHeaderAndHTMLBaseDiffer(t *testing.T){
  b,f:=ResolveCanonical("https://example.com/dir/page","","item")
  if e!=nil||f!=nil||a.URL!="https://example.com/base/item"||b.URL!="https://example.com/dir/item"{t.Fatalf("%+v %+v",a,b)}
 }
+
+func TestCanonicalInvalidQueryEscape(t *testing.T){
+ for _,raw:=range []string{"https://example.com/a?x=%ZZ","https://example.com/a?x=%","https://example.com/a?x=%2"}{
+  if _,err:=NormalizePageURL(raw);err==nil{t.Fatalf("accepted malformed query %q",raw)}
+  if _,err:=ResolveCanonical("https://example.com/a","",raw);err==nil{t.Fatalf("accepted malformed canonical %q",raw)}
+ }
+}

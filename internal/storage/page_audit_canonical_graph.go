@@ -78,7 +78,7 @@ func(d *DB) CanonicalGraph(ctx context.Context,id int64)(map[string]CanonicalGra
 func analyzeCanonicalGraph(nodes map[string]canonicalGraphNode,ambiguous map[string]bool)map[string]CanonicalGraphResult{
  out:=map[string]CanonicalGraphResult{}
  for source,n:=range nodes{
-  if ambiguous[source]||n.status!=string(pageaudit.CanonicalOther)||n.target==""{continue}
+  if ambiguous[source]||!n.checked||n.httpStatus<200||n.httpStatus>=300||n.lastError!=""||n.status!=string(pageaudit.CanonicalOther)||n.target==""{continue}
   g:=CanonicalGraphResult{Chain:[]string{source},Target:CanonicalTargetCheck{URL:n.target}}
   target,ok:=nodes[n.target]
   g.Target.InSitemap=ok
@@ -89,7 +89,8 @@ func analyzeCanonicalGraph(nodes map[string]canonicalGraphNode,ambiguous map[str
    if target.checked{
     g.Target.HTTPStatus=target.httpStatus
     g.Target.HTTPProblem=target.httpStatus==0||target.httpStatus>=400||target.lastError!=""
-    g.Target.Noindex=target.noindex
+    // Noindex from a failed response is not a confirmed directive.
+    g.Target.Noindex=!g.Target.HTTPProblem&&target.httpStatus>=200&&target.httpStatus<300&&target.noindex
     if target.response!=""{
      final,e:=pageaudit.NormalizePageURL(target.response)
      if e==nil{g.Target.RedirectKnown=true;g.Target.Redirect=final.URL!=n.target}

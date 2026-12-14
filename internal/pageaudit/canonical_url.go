@@ -27,6 +27,7 @@ func parseCanonicalReference(raw string) (*url.URL,error) {
  }
  u,err:=url.Parse(raw)
  if err!=nil || u.Opaque!="" || u.User!=nil {return nil,errCanonicalURL}
+ if _,err=url.QueryUnescape(u.RawQuery);err!=nil{return nil,errCanonicalURL}
  return u,nil
 }
 

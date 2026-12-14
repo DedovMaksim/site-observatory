@@ -56,3 +56,17 @@ func TestCanonicalGraphBoundAndAmbiguity(t *testing.T){
  g=analyzeCanonicalGraph(nodes,map[string]bool{b:true})[a]
  if !g.Target.Ambiguous||g.Target.Checked||!g.Incomplete{t.Fatalf("ambiguity %+v",g)}
 }
+
+func TestCanonicalGraphRedirectSourceAndFailedNoindex(t *testing.T){
+ a,b,c:="https://example.com/a","https://example.com/b","https://example.com/c"
+ nodes:=map[string]canonicalGraphNode{
+  a:{raw:a,response:c,target:b,status:string(pageaudit.CanonicalOther),httpStatus:200,checked:true},
+  b:{raw:b,response:b,target:a,status:string(pageaudit.CanonicalOther),httpStatus:200,checked:true},
+ }
+ g:=analyzeCanonicalGraph(nodes,nil)[a]
+ if g.Cycle||g.HasChain||!g.Incomplete||len(g.Chain)!=0{t.Fatalf("redirect source %+v",g)}
+ v:=nodes[b];v.httpStatus=503;v.noindex=true;nodes[b]=v
+ g=analyzeCanonicalGraph(nodes,nil)[a]
+ if !g.Target.HTTPProblem||g.Target.Noindex{t.Fatalf("failed target %+v",g)}
+ if _,ok:=analyzeCanonicalGraph(nodes,nil)[b];ok{t.Fatal("failed source has a canonical graph")}
+}
