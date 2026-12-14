@@ -119,3 +119,28 @@ func TestParseSEOHeadingLineBreak(t *testing.T) {
   t.Fatalf("unexpected heading text: %+v",got)
  }
 }
+
+func TestHTMLCanonicalDeclarations(t *testing.T) {
+ body := `<html><head><base href="/catalog/"><base href="/ignored/">
+ <link rel="canonical" href=" "><link rel="CANONICAL alternate" href="item?a=1&amp;b=2">
+ <link rel="canonical" href="item?a=1&amp;b=2"><link rel="canonical">
+ <!-- <link rel="canonical" href="ignored"> -->
+ <template><link rel="canonical" href="ignored"></template></head>
+ <body><link rel="canonical" href="/body/"></body></html>`
+ got := ParseSEO(body,nil)
+ if got.Canonical!="item?a=1&b=2" || got.HTMLCanonicalCount!=4 || got.HTMLCanonicalOutsideHead!=1 || !got.HTMLBaseSeen || got.HTMLBaseHref!="/catalog/" || got.HTMLCanonicalsTruncated {
+  t.Fatalf("unexpected canonical metadata: %+v",got)
+ }
+ want:=[]string{"","item?a=1&b=2","item?a=1&b=2",""}
+ if len(got.HTMLCanonicals)!=len(want){t.Fatalf("canonical declarations: %+v",got.HTMLCanonicals)}
+ for i,v:=range want{if got.HTMLCanonicals[i].Href!=v || got.HTMLCanonicals[i].Oversized{t.Fatalf("canonical %d: %+v",i,got.HTMLCanonicals[i])}}
+}
+func TestHTMLCanonicalBounds(t *testing.T) {
+ body:="<head><link rel='canonical' href='"+strings.Repeat("я",1500)+"'>"+strings.Repeat("<link rel='canonical' href='/a'>",40)+"</head>"
+ got:=ParseSEO(body,nil)
+ if got.HTMLCanonicalCount!=41 || len(got.HTMLCanonicals)!=maxHTMLCanonicals || !got.HTMLCanonicalsTruncated || !got.HTMLCanonicals[0].Oversized || len(got.HTMLCanonicals[0].Href)>2048 || !utf8.ValidString(got.HTMLCanonicals[0].Href){t.Fatalf("unexpected canonical bounds: %+v",got)}
+}
+func TestHTMLCanonicalAbsent(t *testing.T) {
+ got:=ParseSEO("<title>Test</title>",nil)
+ if got.HTMLCanonicalCount!=0 || len(got.HTMLCanonicals)!=0 || got.HTMLBaseSeen || got.HTMLCanonicalsTruncated {t.Fatalf("unexpected declarations: %+v",got)}
+}
