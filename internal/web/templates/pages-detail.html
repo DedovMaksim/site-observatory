@@ -6,23 +6,23 @@
 <progress class="page-progress" max="{{if gt .PageAuditConfig.Total 0}}{{.PageAuditConfig.Total}}{{else}}1{{end}}" value="{{.PageAuditConfig.Checked}}">{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</progress>
 <h3 class="seo-severity-heading">Ошибки доступности</h3>
 <div class="page-issue-summary seo-severity-danger">
-<div><span class="muted">HTTP-ошибки</span><details class="seo-metric-help"><summary aria-label="Пояснение: HTTP-ошибки">ⓘ</summary><small>Страницы с HTTP-ошибками или сетевым сбоем при проверке.</small></details><strong class="{{if gt .PageAuditIssues.HTTP 0}}down{{else}}up{{end}}">{{.PageAuditIssues.HTTP}}</strong></div>
+<div><span class="muted">HTTP-ошибки</span><details class="seo-metric-help"><summary aria-label="Пояснение: HTTP-ошибки">ⓘ</summary><small>Страницы с HTTP-ошибками или сетевым сбоем при проверке.</small></details><strong class="{{if gt .PageAuditIssues.HTTP 0}}down{{else}}up{{end}}"><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=http#page-audit-results" {{if eq .PageFilter "http"}}aria-current="true"{{end}}>{{.PageAuditIssues.HTTP}}</a></strong></div>
 </div>
 <h3 class="seo-severity-heading">Требуют проверки</h3>
 <div class="page-issue-summary seo-severity-warning">
-<div><span class="muted">Noindex</span><details class="seo-metric-help"><summary aria-label="Пояснение: Noindex">ⓘ</summary><small>Обнаружена директива noindex. Проверьте, должно ли содержимое индексироваться.</small></details><strong>{{.PageAuditIssues.Noindex}}</strong></div>
-<div><span class="muted">Нет Title</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет Title">ⓘ</summary><small>HTML-заголовок title отсутствует или пуст.</small></details><strong>{{.PageAuditIssues.Title}}</strong></div>
-<div><span class="muted">Другой Canonical</span><details class="seo-metric-help"><summary aria-label="Пояснение: Другой Canonical">ⓘ</summary><small>Указанный канонический URL отличается от адреса страницы. Это может быть намеренно.</small></details><strong>{{.PageAuditIssues.CanonicalMismatch}}</strong></div>
-<div><span class="muted">Несколько Description</span><details class="seo-metric-help"><summary aria-label="Пояснение: Несколько Description">ⓘ</summary><small>Обнаружено более одного тега meta description.</small></details><strong>{{.PageAuditIssues.MultipleDescription}}</strong></div>
+<div><span class="muted">Noindex</span><details class="seo-metric-help"><summary aria-label="Пояснение: Noindex">ⓘ</summary><small>Обнаружена директива noindex. Проверьте, должно ли содержимое индексироваться.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=noindex#page-audit-results" {{if eq .PageFilter "noindex"}}aria-current="true"{{end}}>{{.PageAuditIssues.Noindex}}</a></strong></div>
+<div><span class="muted">Нет Title</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет Title">ⓘ</summary><small>HTML-заголовок title отсутствует или пуст.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=title#page-audit-results" {{if eq .PageFilter "title"}}aria-current="true"{{end}}>{{.PageAuditIssues.Title}}</a></strong></div>
+<div><span class="muted">Другой Canonical</span><details class="seo-metric-help"><summary aria-label="Пояснение: Другой Canonical">ⓘ</summary><small>Указанный канонический URL отличается от адреса страницы. Это может быть намеренно.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=mismatch#page-audit-results" {{if eq .PageFilter "mismatch"}}aria-current="true"{{end}}>{{.PageAuditIssues.CanonicalMismatch}}</a></strong></div>
+<div><span class="muted">Несколько Description</span><details class="seo-metric-help"><summary aria-label="Пояснение: Несколько Description">ⓘ</summary><small>Обнаружено более одного тега meta description.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=multiple-description#page-audit-results" {{if eq .PageFilter "multiple-description"}}aria-current="true"{{end}}>{{.PageAuditIssues.MultipleDescription}}</a></strong></div>
 </div>
 <h3 class="seo-severity-heading">Рекомендации</h3>
 <div class="page-issue-summary seo-severity-recommendation">
-<div><span class="muted">Нет Canonical</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет Canonical">ⓘ</summary><small>Канонический URL не указан. Это не обязательно ошибка.</small></details><strong>{{.PageAuditIssues.Canonical}}</strong></div>
-<div><span class="muted">Нет Description</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет Description">ⓘ</summary><small>Meta Description отсутствует или пуст.</small></details><strong>{{.PageAuditIssues.Description}}</strong></div>
-<div><span class="muted">Нет H1</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет H1">ⓘ</summary><small>Первый H1 отсутствует или пуст.</small></details><strong>{{.PageAuditIssues.H1}}</strong></div>
-<div><span class="muted">Несколько H1</span><details class="seo-metric-help"><summary aria-label="Пояснение: Несколько H1">ⓘ</summary><small>Обнаружено более одного H1. Само по себе это не означает SEO-ошибку.</small></details><strong>{{.PageAuditIssues.MultipleH1}}</strong></div>
-<div><span class="muted">Пустые заголовки H1–H6</span><details class="seo-metric-help"><summary aria-label="Пояснение: Пустые заголовки H1–H6">ⓘ</summary><small>Обнаружены HTML-заголовки без текста.</small></details><strong>{{.PageAuditIssues.EmptyHeadings}}</strong></div>
-<div><span class="muted">Пропуск уровней заголовков</span><details class="seo-metric-help"><summary aria-label="Пояснение: Пропуск уровней заголовков">ⓘ</summary><small>Например, после H2 следует H4, минуя H3. Возврат от H4 к H2 допустим. Это диагностическое замечание.</small></details><strong>{{.PageAuditIssues.HeadingSkips}}</strong></div>
+<div><span class="muted">Нет Canonical</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет Canonical">ⓘ</summary><small>Канонический URL не указан. Это не обязательно ошибка.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=canonical#page-audit-results" {{if eq .PageFilter "canonical"}}aria-current="true"{{end}}>{{.PageAuditIssues.Canonical}}</a></strong></div>
+<div><span class="muted">Нет Description</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет Description">ⓘ</summary><small>Meta Description отсутствует или пуст.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=description#page-audit-results" {{if eq .PageFilter "description"}}aria-current="true"{{end}}>{{.PageAuditIssues.Description}}</a></strong></div>
+<div><span class="muted">Нет H1</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет H1">ⓘ</summary><small>Первый H1 отсутствует или пуст.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=h1#page-audit-results" {{if eq .PageFilter "h1"}}aria-current="true"{{end}}>{{.PageAuditIssues.H1}}</a></strong></div>
+<div><span class="muted">Несколько H1</span><details class="seo-metric-help"><summary aria-label="Пояснение: Несколько H1">ⓘ</summary><small>Обнаружено более одного H1. Само по себе это не означает SEO-ошибку.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=multiple-h1#page-audit-results" {{if eq .PageFilter "multiple-h1"}}aria-current="true"{{end}}>{{.PageAuditIssues.MultipleH1}}</a></strong></div>
+<div><span class="muted">Пустые заголовки H1–H6</span><details class="seo-metric-help"><summary aria-label="Пояснение: Пустые заголовки H1–H6">ⓘ</summary><small>Обнаружены HTML-заголовки без текста.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=empty-headings#page-audit-results" {{if eq .PageFilter "empty-headings"}}aria-current="true"{{end}}>{{.PageAuditIssues.EmptyHeadings}}</a></strong></div>
+<div><span class="muted">Пропуск уровней заголовков</span><details class="seo-metric-help"><summary aria-label="Пояснение: Пропуск уровней заголовков">ⓘ</summary><small>Например, после H2 следует H4, минуя H3. Возврат от H4 к H2 допустим. Это диагностическое замечание.</small></details><strong><a class="seo-metric-link" href="/pages/{{.Monitor.ID}}?filter=heading-skips#page-audit-results" {{if eq .PageFilter "heading-skips"}}aria-current="true"{{end}}>{{.PageAuditIssues.HeadingSkips}}</a></strong></div>
 </div>
 <h3 class="seo-severity-heading">Информация</h3>
 <div class="page-issue-summary seo-severity-info">
@@ -33,7 +33,7 @@
 <strong>Telegram-предупреждения:</strong> <span class="muted">Ожидают повторной проверки:</span> <strong>{{.PageAlertPending}}</strong> · <span class="muted">Активные подтверждённые:</span> <strong class="{{if gt .PageAlertActive 0}}down{{else}}up{{end}}">{{.PageAlertActive}}</strong>
 <p class="muted">Новые HTTP-ошибки, noindex и исчезновение Title подтверждаются повторной проверкой примерно через 2 минуты. Временные сбои не вызывают уведомления. Изменение обычного Title и Canonical записывается в историю без тревоги.</p>
 </div>
-<p class="muted">Счётчики относятся только к уже проверенным страницам. Noindex и другой Canonical требуют проверки, но не всегда являются ошибками.</p>
+<p class="muted">Нажмите на число замечаний, чтобы открыть соответствующий список по всему сайту. Счётчики относятся только к уже проверенным страницам. Noindex и другой Canonical требуют проверки, но не всегда являются ошибками.</p>
 </div>
 
 <div class="card">
@@ -47,7 +47,7 @@
 {{end}}{{end}}
 <p class="muted">До 5 страниц в минуту на все сайты. Предыдущие результаты доступны до новой проверки.</p>
 </div>
-<div class="card">
+<div class="card" id="page-audit-results">
 <div class="cardhead"><h2>Страницы</h2><span class="muted">Найдено: {{.PageAuditPage.Total}} · По 25 на страницу</span></div>
 <p class="seo-severity-legend"><span class="page-audit-flag flag-danger">Ошибка доступности</span> <span class="page-audit-flag flag-warning">Требует проверки</span> <span class="page-audit-flag flag-recommendation">Рекомендация</span></p>
 <form method="get" action="/pages/{{.Monitor.ID}}" class="page-audit-filters">
