@@ -53,3 +53,54 @@ if(location.hash==='#hosting-create-account'){
  const form=document.getElementById('hosting-create-account');
  if(form)form.open=true;
 }
+
+/* Read-only progress polling; leave the result table and forms untouched. */
+(()=>{
+ const root=document.querySelector('[data-page-progress-url]');
+ if(!root)return;
+ const status=root.querySelector('[data-progress-status]');
+ if(!status)return;
+ status.hidden=false;
+ let running=false;
+ const set=(selector,text)=>{const el=document.querySelector(selector);if(el)el.textContent=text;};
+ const bar=(key,n,total,suffix='')=>{
+  const percent=total>0?(100*n/total).toFixed(1):'0';
+  set('[data-progress-text="'+key+'"]',n+' / '+total+suffix);
+  set('[data-progress-percent="'+key+'"]',percent+'%');
+  const el=document.querySelector('[data-progress-bar="'+key+'"]');
+  if(el){el.max=Math.max(1,total);el.value=n;el.textContent=percent+'%';}
+ };
+ const refresh=async()=>{
+  if(document.hidden||running)return;
+  running=true;
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),10000);
+  try{
+   const response=await fetch(root.dataset.pageProgressUrl,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
+   if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('progress unavailable');
+   const d=await response.json();
+   bar('checked',d.Checked,d.Total,' страниц');
+   bar('known',d.Known,d.Total,' страниц');
+   for(const [key,value] of Object.entries({missing:d.Missing,unknown:d.UnknownChecked,unchecked:d.Unchecked}))set('[data-progress-count="'+key+'"]',value);
+   const m=d.Manual;
+   const panel=document.querySelector('[data-manual-progress]');
+   if(panel)panel.hidden=!m.StartedAt;
+   if(m.StartedAt){
+    bar('manual',Math.min(m.Total,m.Completed+m.Skipped),m.Total);
+    set('[data-manual-state]',(m.Paused?'Приостановлен':m.Pending>0?'Выполняется':'Завершён')+' · Начало (UTC): '+m.StartedAt+(m.FinishedAt?' · Завершение: '+m.FinishedAt:''));
+    set('[data-manual-counts]','Обработано: '+m.Completed+' · В очереди: '+m.Pending+' · Пропущено: '+m.Skipped);
+   }
+   const form=document.querySelector('[data-progress-recrawl-form]');
+   const unavailable=document.querySelector('[data-progress-unavailable]');
+   if(form)form.hidden=!d.ManualAllowed;
+   if(unavailable)unavailable.hidden=d.ManualAllowed;
+   const button=document.querySelector('[data-progress-recrawl]');
+   if(button)button.disabled=!d.ManualAllowed||(m.FullSite&&m.Pending>0);
+   status.textContent='Прогресс обновлён: '+new Date().toLocaleTimeString('ru-RU')+' · Таблица и счётчики замечаний обновляются вручную';
+  }catch{
+   status.textContent='Не удалось обновить прогресс. Показаны последние доступные данные.';
+  }finally{clearTimeout(timeout);running=false;}
+ };
+ setInterval(refresh,30000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+})();

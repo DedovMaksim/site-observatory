@@ -33,3 +33,16 @@ func savePageAuditExtended(ctx context.Context,tx *sql.Tx,id int64,v PageAuditRe
  v.HeadingCounts[0],v.HeadingCounts[1],v.HeadingCounts[2],v.HeadingCounts[3],v.HeadingCounts[4],v.HeadingCounts[5],v.EmptyHeadings,v.HeadingLevelSkips)
  return err
 }
+
+// PageAuditCoverage reads only the requested monitor in one SQL snapshot.
+// Polling does not need issue aggregates or other monitors' configurations.
+func(d *DB) PageAuditCoverage(id int64)(total,checked,known int,enabled bool,err error){
+ err=d.QueryRow(`SELECT
+ (SELECT COUNT(*) FROM sitemap_urls WHERE monitor_id=m.id),
+ COUNT(p.url),COUNT(x.monitor_id),COALESCE(a.enabled,0)
+ FROM monitors m LEFT JOIN page_audit_settings a ON a.monitor_id=m.id
+ LEFT JOIN sitemap_urls su ON su.monitor_id=m.id
+ LEFT JOIN page_audit_results p ON p.monitor_id=su.monitor_id AND p.url=su.url`+pageAuditExtendedJoin+`
+ WHERE m.id=? GROUP BY m.id,a.enabled`,id).Scan(&total,&checked,&known,&enabled)
+ return
+}

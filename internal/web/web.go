@@ -74,6 +74,7 @@ type view struct {
 	PageAuditPage storage.PageAuditPage
 	PageAuditIssues storage.PageAuditIssueCounts
 	PageAuditConfig storage.PageAuditConfig
+	PageExtendedKnown, PageExtendedMissing, PageExtendedUnknownChecked, PageUnchecked int
 	PageManual storage.PageAuditManualProgress
 	PageManualAllowed bool
 	PageManualDone int
@@ -163,6 +164,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /robots", s.require(s.robotsList))
 	s.mux.HandleFunc("GET /pages",s.require(s.pageAudits))
 	s.mux.HandleFunc("GET /pages/{id}",s.require(s.pageAuditDetail))
+ s.mux.HandleFunc("GET /pages/{id}/progress",s.require(s.pageAuditProgress))
 	s.mux.HandleFunc("POST /pages/{id}/configure",s.require(s.pageAuditConfigure))
 	s.mux.HandleFunc("POST /pages/{id}/recrawl",s.require(s.pageAuditRecrawl))
 	s.mux.HandleFunc("POST /robots/{id}/configure", s.require(s.robotsConfigure))

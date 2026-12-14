@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.10.0 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.10.1 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -39,11 +39,21 @@ This is static HTTP/HTML analysis, **not a browser-based crawler**. It does not 
 
 The Pages detail view includes description and first H1 text, Unicode description length, tag counts, empty headings and heading-level skips. Multiple H1 tags and skipped levels are diagnostic suggestions, not definitive ranking errors. The HTML5 parser does not execute JavaScript or evaluate CSS visibility. Extended data is available only for successfully retrieved, nonempty HTML; previous rows become eligible as they are revisited. A separate additive SQLite table stores the latest extended snapshot, not full HTML or historical extended values.
 
-Use **Переобойти сайт** to enqueue current sitemap URLs, or **Перепроверить URL** for an individual checked page. The queue is durable, deduplicated and shares the existing global worker budget; alert confirmations precede individual requests, then site-wide requests, then scheduled checks. Paused audits do not run. Removed sitemap URLs are skipped. The latest batch progress is retained across restarts; completed means a saved result, including HTTP failures. Refresh the detail page to update progress. Large manual batches may delay ordinary checks. A repeated full-site request during a full-site batch does not restart it. REST and MCP remain read-only.
+Use **Переобойти сайт** to enqueue current sitemap URLs, or **Перепроверить URL** for an individual checked page. The queue is durable, deduplicated and shares the existing global worker budget; alert confirmations precede individual requests, then site-wide requests, then scheduled checks. Paused audits do not run. Removed sitemap URLs are skipped. The latest batch progress is retained across restarts; completed means a saved result, including HTTP failures. Progress updates automatically in the visible detail page; refresh the page to update the results table and issue counts. Large manual batches may delay ordinary checks. A repeated full-site request during a full-site batch does not restart it. REST and MCP remain read-only.
 
 Description and heading findings do not generate individual Telegram messages. The daily report includes compact aggregate counts for enabled audits with a sitemap baseline; categories may overlap and represent latest stored results, not changes within 24 hours.
 
 Before updating an existing installation, back up the entire persistent data directory with the service stopped and verify available disk space. The new tables are created automatically. CI covers synthetic HTML, migration, queue persistence, web authentication/CSRF, REST and MCP integration. Live-site and browser smoke tests remain necessary after deployment.
+
+## SEO Core Polish (v0.10.1)
+
+- SEO findings are grouped into availability errors, items requiring review and recommendations. These categories are review priorities, not guaranteed ranking effects.
+- Metric explanations and clickable counts link to existing filters; selecting a count resets search and pagination to show site-wide findings.
+- Basic crawl coverage and extended HTML data coverage are shown separately, including checked URLs without extended data and URLs not yet checked. Extended coverage need not reach 100%.
+- The authenticated web detail page polls progress every 30 seconds while visible, with a 10-second request timeout and no overlapping requests. The result table and issue counters remain unchanged until a manual refresh.
+- Responsive controls, keyboard-accessible links and horizontally scrollable tables improve the audit interface on narrow screens.
+
+No database schema migration, crawler policy, notification policy or public REST/MCP contract change is introduced by this patch. The internal session-authenticated progress endpoint is read-only. Verify progress polling, mobile layouts and both themes in a browser after deployment.
 
 ## Quick start — Windows / Git Bash
 
@@ -244,7 +254,7 @@ go build ./cmd/mcp
 
 GitHub Actions runs static checks, race-enabled tests and cross-builds for Windows AMD64, Linux AMD64 and Linux ARM64. **Passing CI does not replace production smoke tests.**
 
-The project is currently an evolving **v0.9.10 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
+The project is currently an evolving **v0.10.1 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
 
 ## Author and licensing
 
