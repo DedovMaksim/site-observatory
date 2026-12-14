@@ -23,6 +23,11 @@ type PageAuditResult struct{
  Status int
  Noindex bool
  IsHTML bool
+ ExtendedKnown bool
+ Description,H1 string
+ DescriptionCount,DescriptionLength int
+ HeadingCounts [6]int
+ EmptyHeadings,HeadingLevelSkips int
  MissingTitle,MissingCanonical,CanonicalMismatch,HTTPProblem bool
 }
 func decoratePageAudit(v *PageAuditResult){
@@ -51,6 +56,25 @@ func(d *DB) MigratePageAudit()error{
  noindex INTEGER NOT NULL DEFAULT 0,
  last_error TEXT NOT NULL DEFAULT '',
  PRIMARY KEY(monitor_id,url)
+ );
+ CREATE TABLE IF NOT EXISTS page_audit_extended(
+ monitor_id INTEGER NOT NULL,
+ url TEXT NOT NULL,
+ checked_at TEXT NOT NULL,
+ description TEXT NOT NULL,
+ description_count INTEGER NOT NULL,
+ description_length INTEGER NOT NULL,
+ h1 TEXT NOT NULL,
+ h1_count INTEGER NOT NULL,
+ h2_count INTEGER NOT NULL,
+ h3_count INTEGER NOT NULL,
+ h4_count INTEGER NOT NULL,
+ h5_count INTEGER NOT NULL,
+ h6_count INTEGER NOT NULL,
+ empty_headings INTEGER NOT NULL,
+ heading_level_skips INTEGER NOT NULL,
+ PRIMARY KEY(monitor_id,url),
+ FOREIGN KEY(monitor_id,url) REFERENCES page_audit_results(monitor_id,url) ON DELETE CASCADE
  );
  CREATE INDEX IF NOT EXISTS idx_page_audit_due ON page_audit_results(monitor_id,checked_at);
  CREATE TABLE IF NOT EXISTS page_audit_events(
@@ -138,6 +162,7 @@ func(d *DB) SavePageAudit(ctx context.Context,id int64,v PageAuditResult)error{
  ON CONFLICT(monitor_id,url) DO UPDATE SET checked_at=excluded.checked_at,http_status=excluded.http_status,title=excluded.title,canonical=excluded.canonical,robots=excluded.robots,noindex=excluded.noindex,last_error=excluded.last_error`,
  id,v.URL,now,v.Status,v.Title,v.Canonical,v.Robots,v.Noindex,v.Error)
  if err!=nil{return err}
+ if err=savePageAuditExtended(ctx,tx,id,v);err!=nil{return err}
  if err=updatePageAlerts(ctx,tx,id,old,v,baseline,time.Now().UTC());err!=nil{return err}
  if !baseline {
   events:=[][2]string{}
@@ -156,13 +181,13 @@ func(d *DB) SavePageAudit(ctx context.Context,id int64,v PageAuditResult)error{
 }
 func(d *DB) PageAuditResults(id int64,limit int)([]PageAuditResult,error){
  if limit<1||limit>500{limit=100}
- rows,err:=d.Query(`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error
- FROM page_audit_results p JOIN sitemap_urls s ON p.monitor_id=s.monitor_id AND p.url=s.url
+ rows,err:=d.Query(`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error`+pageAuditExtendedColumns+`
+ FROM page_audit_results p JOIN sitemap_urls s ON p.monitor_id=s.monitor_id AND p.url=s.url`+pageAuditExtendedJoin+`
  WHERE p.monitor_id=? ORDER BY (p.http_status>=400 OR p.last_error<>'' OR p.noindex=1) DESC,p.checked_at DESC LIMIT ?`,id,limit)
  if err!=nil{return nil,err}
  defer rows.Close()
  out:=[]PageAuditResult{}
- for rows.Next(){var v PageAuditResult;var noindex int;if err=rows.Scan(&v.URL,&v.CheckedAt,&v.Status,&v.Title,&v.Canonical,&v.Robots,&noindex,&v.Error);err!=nil{return nil,err};v.Noindex=noindex!=0;out=append(out,v)}
+ for rows.Next(){var v PageAuditResult;var noindex int;if err=scanPageAuditExtended(rows,&v,&noindex);err!=nil{return nil,err};v.Noindex=noindex!=0;out=append(out,v)}
  return out,rows.Err()
 }
 func(d *DB) PageAuditEvents(id int64)([]PageAuditEvent,error){
@@ -229,14 +254,14 @@ func (d *DB) PageAuditFiltered(filter PageAuditFilter)(PageAuditPage,error){
  if count>0{maxPage=(count+filter.PageSize-1)/filter.PageSize}
  if filter.Page>maxPage{filter.Page=maxPage}
  result:=PageAuditPage{Total:count,Page:filter.Page,PageSize:filter.PageSize,HasPrevious:filter.Page>1,HasNext:filter.Page<maxPage,Results:[]PageAuditResult{}}
- query:=`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error`+from+where+` ORDER BY (p.http_status>=400 OR p.http_status=0 OR p.last_error<>'' OR p.noindex=1) DESC,p.checked_at DESC,p.url ASC LIMIT ? OFFSET ?`
+ query:=`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error`+pageAuditExtendedColumns+from+pageAuditExtendedJoin+where+` ORDER BY (p.http_status>=400 OR p.http_status=0 OR p.last_error<>'' OR p.noindex=1) DESC,p.checked_at DESC,p.url ASC LIMIT ? OFFSET ?`
  args=append(args,filter.PageSize,(filter.Page-1)*filter.PageSize)
  rows,err:=d.Query(query,args...)
  if err!=nil{return PageAuditPage{},err}
  defer rows.Close()
  for rows.Next(){
   var v PageAuditResult;var noindex int
-  if err=rows.Scan(&v.URL,&v.CheckedAt,&v.Status,&v.Title,&v.Canonical,&v.Robots,&noindex,&v.Error);err!=nil{return PageAuditPage{},err}
+  if err=scanPageAuditExtended(rows,&v,&noindex);err!=nil{return PageAuditPage{},err}
   v.Noindex=noindex!=0
   decoratePageAudit(&v)
   result.Results=append(result.Results,v)

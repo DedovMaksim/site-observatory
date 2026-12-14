@@ -41,6 +41,16 @@ func(r *Runner) tick(ctx context.Context){
    result.Canonical=meta.Canonical
    result.Robots=meta.Robots
    result.Noindex=pageaudit.Noindex(meta.Robots)
+   if result.IsHTML && code>=200 && code<300 && strings.TrimSpace(body)!="" {
+    result.ExtendedKnown=true
+    result.Description=meta.Description
+    result.DescriptionCount=meta.DescriptionCount
+    result.DescriptionLength=meta.DescriptionLength
+    result.H1=meta.H1
+    result.HeadingCounts=meta.HeadingCounts
+    result.EmptyHeadings=meta.EmptyHeadings
+    result.HeadingLevelSkips=meta.HeadingLevelSkips
+   }
   }
   if err=r.DB.SavePageAudit(ctx,item.MonitorID,result);err!=nil{log.Printf("page audit save: %v",err)}
  }
