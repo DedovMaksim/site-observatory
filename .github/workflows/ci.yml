@@ -57,3 +57,16 @@ jobs:
           name: site-observatory-apikey-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist-apikey/*
           if-no-files-found: error
+      - name: Build MCP executable
+        run: mkdir -p dist-mcp && go build -trimpath -o dist-mcp/site-observatory-mcp-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.extension }} ./cmd/mcp
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+      - name: Generate MCP executable SHA-256
+        run: cd dist-mcp && sha256sum site-observatory-mcp-* > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-observatory-mcp-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist-mcp/*
+          if-no-files-found: error
