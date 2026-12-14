@@ -5,20 +5,20 @@
 <div class="page-progress-heading"><strong>{{.PageAuditConfig.Checked}} / {{.PageAuditConfig.Total}} страниц</strong><strong>{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</strong></div>
 <progress class="page-progress" max="{{if gt .PageAuditConfig.Total 0}}{{.PageAuditConfig.Total}}{{else}}1{{end}}" value="{{.PageAuditConfig.Checked}}">{{percent .PageAuditConfig.Checked .PageAuditConfig.Total}}%</progress>
 <div class="page-issue-summary">
-<div><span class="muted">HTTP-ошибки</span><strong class="{{if gt .PageAuditIssues.HTTP 0}}down{{else}}up{{end}}">{{.PageAuditIssues.HTTP}}</strong></div>
-<div><span class="muted">Noindex</span><strong>{{.PageAuditIssues.Noindex}}</strong></div>
-<div><span class="muted">Нет Title</span><strong>{{.PageAuditIssues.Title}}</strong></div>
-<div><span class="muted">Нет Canonical</span><strong>{{.PageAuditIssues.Canonical}}</strong></div>
-<div><span class="muted">Другой Canonical</span><strong>{{.PageAuditIssues.CanonicalMismatch}}</strong></div>
+<div><span class="muted">HTTP-ошибки</span><details class="seo-metric-help"><summary aria-label="Пояснение: HTTP-ошибки">ⓘ</summary><small>Страницы с HTTP-ошибками или сетевым сбоем при проверке.</small></details><strong class="{{if gt .PageAuditIssues.HTTP 0}}down{{else}}up{{end}}">{{.PageAuditIssues.HTTP}}</strong></div>
+<div><span class="muted">Noindex</span><details class="seo-metric-help"><summary aria-label="Пояснение: Noindex">ⓘ</summary><small>Обнаружена директива noindex. Проверьте, должно ли содержимое индексироваться.</small></details><strong>{{.PageAuditIssues.Noindex}}</strong></div>
+<div><span class="muted">Нет Title</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет Title">ⓘ</summary><small>HTML-заголовок title отсутствует или пуст.</small></details><strong>{{.PageAuditIssues.Title}}</strong></div>
+<div><span class="muted">Нет Canonical</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет Canonical">ⓘ</summary><small>Канонический URL не указан. Это не обязательно ошибка.</small></details><strong>{{.PageAuditIssues.Canonical}}</strong></div>
+<div><span class="muted">Другой Canonical</span><details class="seo-metric-help"><summary aria-label="Пояснение: Другой Canonical">ⓘ</summary><small>Указанный канонический URL отличается от адреса страницы. Это может быть намеренно.</small></details><strong>{{.PageAuditIssues.CanonicalMismatch}}</strong></div>
 </div>
 <div class="page-issue-summary">
-<div><span class="muted">Расширенная проверка</span><strong>{{.PageAuditIssues.ExtendedKnown}}</strong></div>
-<div><span class="muted">Нет Description</span><strong>{{.PageAuditIssues.Description}}</strong></div>
-<div><span class="muted">Нет H1</span><strong>{{.PageAuditIssues.H1}}</strong></div>
-<div><span class="muted">Несколько Description</span><strong>{{.PageAuditIssues.MultipleDescription}}</strong></div>
-<div><span class="muted">Несколько H1</span><strong>{{.PageAuditIssues.MultipleH1}}</strong></div>
-<div><span class="muted">Пустые заголовки</span><strong>{{.PageAuditIssues.EmptyHeadings}}</strong></div>
-<div><span class="muted">Пропуск уровней</span><strong>{{.PageAuditIssues.HeadingSkips}}</strong></div>
+<div><span class="muted">Расширенная проверка</span><details class="seo-metric-help"><summary aria-label="Пояснение: Расширенная проверка">ⓘ</summary><small>Количество страниц с сохранёнными расширенными данными успешной проверки HTML.</small></details><strong>{{.PageAuditIssues.ExtendedKnown}}</strong></div>
+<div><span class="muted">Нет Description</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет Description">ⓘ</summary><small>Meta Description отсутствует или пуст.</small></details><strong>{{.PageAuditIssues.Description}}</strong></div>
+<div><span class="muted">Нет H1</span><details class="seo-metric-help"><summary aria-label="Пояснение: Нет H1">ⓘ</summary><small>Первый H1 отсутствует или пуст.</small></details><strong>{{.PageAuditIssues.H1}}</strong></div>
+<div><span class="muted">Несколько Description</span><details class="seo-metric-help"><summary aria-label="Пояснение: Несколько Description">ⓘ</summary><small>Обнаружено более одного тега meta description.</small></details><strong>{{.PageAuditIssues.MultipleDescription}}</strong></div>
+<div><span class="muted">Несколько H1</span><details class="seo-metric-help"><summary aria-label="Пояснение: Несколько H1">ⓘ</summary><small>Обнаружено более одного H1. Само по себе это не означает SEO-ошибку.</small></details><strong>{{.PageAuditIssues.MultipleH1}}</strong></div>
+<div><span class="muted">Пустые заголовки H1–H6</span><details class="seo-metric-help"><summary aria-label="Пояснение: Пустые заголовки H1–H6">ⓘ</summary><small>Обнаружены HTML-заголовки без текста.</small></details><strong>{{.PageAuditIssues.EmptyHeadings}}</strong></div>
+<div><span class="muted">Пропуск уровней заголовков</span><details class="seo-metric-help"><summary aria-label="Пояснение: Пропуск уровней заголовков">ⓘ</summary><small>Например, после H2 следует H4, минуя H3. Возврат от H4 к H2 допустим. Это диагностическое замечание.</small></details><strong>{{.PageAuditIssues.HeadingSkips}}</strong></div>
 </div>
 <p class="muted">Расширенные показатели относятся только к успешно проверенному HTML. Несколько H1 и пропуски уровней — рекомендации.</p>
 <div class="page-alert-health">
@@ -57,9 +57,9 @@
 <option value="h1" {{if eq .PageFilter "h1"}}selected{{end}}>Нет или пустой H1</option>
 <option value="multiple-description" {{if eq .PageFilter "multiple-description"}}selected{{end}}>Несколько Description</option>
 <option value="multiple-h1" {{if eq .PageFilter "multiple-h1"}}selected{{end}}>Несколько H1</option>
-<option value="empty-headings" {{if eq .PageFilter "empty-headings"}}selected{{end}}>Пустые заголовки</option>
-<option value="heading-skips" {{if eq .PageFilter "heading-skips"}}selected{{end}}>Пропуск уровней</option>
-<option value="extended-unknown" {{if eq .PageFilter "extended-unknown"}}selected{{end}}>Новые данные недоступны</option>
+<option value="empty-headings" {{if eq .PageFilter "empty-headings"}}selected{{end}}>Пустые заголовки H1–H6</option>
+<option value="heading-skips" {{if eq .PageFilter "heading-skips"}}selected{{end}}>Пропуск уровней заголовков</option>
+<option value="extended-unknown" {{if eq .PageFilter "extended-unknown"}}selected{{end}}>Расширенные данные недоступны</option>
 </select>
 </label>
 <button type="submit">Применить</button>
@@ -81,8 +81,8 @@
 <dt>Description</dt><dd class="break-text">{{if .Description}}{{.Description}}{{else}}—{{end}} ({{.DescriptionLength}} символов; тегов: {{.DescriptionCount}})</dd>
 <dt>Первый H1</dt><dd class="break-text">{{if .H1}}{{.H1}}{{else}}—{{end}}</dd>
 <dt>H1–H6</dt><dd>H1: {{index .HeadingCounts 0}} · H2: {{index .HeadingCounts 1}} · H3: {{index .HeadingCounts 2}} · H4: {{index .HeadingCounts 3}} · H5: {{index .HeadingCounts 4}} · H6: {{index .HeadingCounts 5}}</dd>
-<dt>Пустые заголовки</dt><dd>{{.EmptyHeadings}}</dd>
-<dt>Пропуски уровней</dt><dd>{{.HeadingLevelSkips}}</dd>
+<dt>Пустые заголовки H1–H6</dt><dd>{{.EmptyHeadings}}</dd>
+<dt>Пропуски уровней заголовков</dt><dd>{{.HeadingLevelSkips}}</dd>
 {{else}}<dt>Расширенные SEO-данные</dt><dd>Недоступны до успешной проверки HTML</dd>{{end}}
 {{if .Error}}<dt>Ошибка проверки</dt><dd class="down">{{.Error}}</dd>{{end}}
 </dl>
@@ -100,8 +100,8 @@
 {{if or (eq (index .HeadingCounts 0) 0) (eq .H1 "")}}<span class="page-audit-flag flag-warning">Нет H1</span>{{end}}
 {{if gt .DescriptionCount 1}}<span class="page-audit-flag flag-warning">Несколько Description</span>{{end}}
 {{if gt (index .HeadingCounts 0) 1}}<span class="page-audit-flag flag-warning">Несколько H1</span>{{end}}
-{{if gt .EmptyHeadings 0}}<span class="page-audit-flag flag-warning">Пустые заголовки</span>{{end}}
-{{if gt .HeadingLevelSkips 0}}<span class="page-audit-flag flag-warning">Пропуск уровней</span>{{end}}
+{{if gt .EmptyHeadings 0}}<span class="page-audit-flag flag-warning">Пустые заголовки H1–H6</span>{{end}}
+{{if gt .HeadingLevelSkips 0}}<span class="page-audit-flag flag-warning">Пропуск уровней заголовков</span>{{end}}
 {{if and (not .HTTPProblem) (not .Noindex) (not .MissingTitle) (not .MissingCanonical) (not .CanonicalMismatch) (gt .DescriptionLength 0) (eq .DescriptionCount 1) (eq (index .HeadingCounts 0) 1) (ne .H1 "") (eq .EmptyHeadings 0) (eq .HeadingLevelSkips 0)}}<span class="up">Без замечаний</span>{{end}}
 {{else}}<span class="muted">Расширенные данные недоступны</span>{{end}}
 </div></td>
