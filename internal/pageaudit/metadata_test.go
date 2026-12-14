@@ -45,3 +45,34 @@ func TestParseSEOHeaderOnly(t *testing.T) {
   t.Fatalf("unexpected metadata: %+v", got)
  }
 }
+
+func TestParseSEODescription(t *testing.T) {
+ cases := []struct{
+  name, body, want string
+  count, length int
+ }{
+  {"absent", "<title>Test</title>", "", 0, 0},
+  {"empty", "<meta name='description' content='  '>", "", 1, 0},
+  {"missing content", "<meta name='description'>", "", 1, 0},
+  {"case entities and whitespace", "<META NAME='DESCRIPTION' CONTENT='  Чай &amp;  кофе  '>", "Чай & кофе", 1, 10},
+  {"multiple", "<meta name='description' content='First'><meta name='description' content='Second'>", "First", 2, 5},
+  {"first empty", "<meta name='description'><meta name='description' content='Second'>", "", 2, 0},
+  {"ignored", "<!-- <meta name='description' content='wrong'> --><meta property='og:description' content='social'><template><meta name='description' content='template'></template>", "", 0, 0},
+ }
+ for _, tc := range cases {
+  t.Run(tc.name, func(t *testing.T) {
+   got := ParseSEO(tc.body, nil)
+   if got.Description != tc.want || got.DescriptionCount != tc.count || got.DescriptionLength != tc.length {
+    t.Fatalf("description %q, count %d, length %d; want %q, %d, %d", got.Description, got.DescriptionCount, got.DescriptionLength, tc.want, tc.count, tc.length)
+   }
+  })
+ }
+}
+
+func TestParseSEODescriptionLong(t *testing.T) {
+ value := strings.Repeat("я", 1500)
+ got := ParseSEO("<meta name='description' content='"+value+"'>", nil)
+ if got.DescriptionCount != 1 || got.DescriptionLength != 1500 || len(got.Description) != 2048 || !utf8.ValidString(got.Description) {
+  t.Fatalf("invalid description limits: count=%d length=%d bytes=%d", got.DescriptionCount, got.DescriptionLength, len(got.Description))
+ }
+}

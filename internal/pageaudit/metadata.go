@@ -11,6 +11,8 @@ import (
 
 type SEO struct {
 	Title, Canonical, Robots string
+	Description string
+	DescriptionCount, DescriptionLength int
 }
 
 var noindexPattern = regexp.MustCompile(`(?i)(^|[^a-z])noindex([^a-z]|$)`)
@@ -77,6 +79,17 @@ func ParseSEO(body string, header http.Header) SEO {
 					}
 				case "meta":
 					name := strings.ToLower(nodeAttr(n, "name"))
+					if name == "description" {
+						s.DescriptionCount++
+						// Keep the first tag, even if it is empty; additional
+						// tags are counted separately for diagnostics.
+						if s.DescriptionCount == 1 {
+							value := strings.Join(strings.Fields(nodeAttr(n, "content")), " ")
+							value = strings.ToValidUTF8(value, "\uFFFD")
+							s.DescriptionLength = utf8.RuneCountInString(value)
+							s.Description = limitText(value, 2048)
+						}
+					}
 					if name == "robots" || name == "googlebot" || name == "yandex" {
 						if content := nodeAttr(n, "content"); content != "" {
 							robots = append(robots, name+": "+content)
