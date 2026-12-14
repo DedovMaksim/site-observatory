@@ -48,10 +48,17 @@ func TestRecrawlWebAuthenticationAndRendering(t *testing.T){
  if w:=request("POST",path,form,true,"");w.Code!=303||!strings.Contains(w.Header().Get("Location"),"q=Title"){t.Fatal(w.Code,w.Header())}
  w:=request("GET","/pages/1",nil,true,"")
  for _,want:=range []string{"Переобойти сайт","Перепроверить URL","В очереди: 1","Heading","&lt;script&gt;alert(1)&lt;/script&gt;","Изменения метаданных и статусов"}{if w.Code!=200||!strings.Contains(w.Body.String(),want){t.Fatalf("missing %q: %d %s",want,w.Code,w.Body.String())}}
+ for _,filter:=range []string{"http","noindex","title","canonical","mismatch","description","h1","multiple-description","multiple-h1","empty-headings","heading-skips","extended-unknown"}{
+  if !strings.Contains(w.Body.String(),"?filter="+filter+"#page-audit-results"){t.Fatalf("missing counter link %s",filter)}
+  if filtered:=request("GET","/pages/1?filter="+filter,nil,true,"");filtered.Code!=200{t.Fatalf("filter %s: %d",filter,filtered.Code)}
+ }
  if strings.Contains(w.Body.String(),"<script>alert(1)</script>"){t.Fatal("unescaped metadata")}
  if w:=request("GET","/pages/1/progress",nil,false,"");w.Code!=303{t.Fatal("progress auth",w.Code)}
  if w:=request("GET","/pages/999/progress",nil,true,"");w.Code!=404{t.Fatal("progress missing",w.Code)}
  w=request("GET","/pages/1/progress",nil,true,"")
  var progress pageProgressResponse
  if w.Code!=200||w.Header().Get("Cache-Control")!="no-store"||json.Unmarshal(w.Body.Bytes(),&progress)!=nil||progress.Total!=1||progress.Checked!=1||progress.Known!=1||progress.Manual.Pending!=1||!progress.ManualAllowed{t.Fatalf("unexpected progress: %d %s",w.Code,w.Body.String())}
+ if e=db.ConfigurePageAudit(id,false);e!=nil{t.Fatal(e)}
+ w=request("GET","/pages/1/progress",nil,true,"")
+ if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&progress)!=nil||progress.ManualAllowed{t.Fatalf("disabled progress: %d %s",w.Code,w.Body.String())}
 }

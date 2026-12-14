@@ -104,19 +104,14 @@ func(s *Server) pageAuditProgress(w http.ResponseWriter,r *http.Request){
  monitor,e:=s.DB.Monitor(id)
  if errors.Is(e,sql.ErrNoRows){http.NotFound(w,r);return}
  if e!=nil{http.Error(w,"database error",500);return}
- configs,e:=s.DB.PageAuditConfigs()
- if e!=nil{http.Error(w,"database error",500);return}
- var config storage.PageAuditConfig
- for _,v:=range configs{if v.MonitorID==id{config=v;break}}
- issues,e:=s.DB.PageAuditIssueCounts(id)
+ total,checked,extended,enabled,e:=s.DB.PageAuditCoverage(id)
+ if errors.Is(e,sql.ErrNoRows){http.NotFound(w,r);return}
  if e!=nil{http.Error(w,"database error",500);return}
  manual,e:=s.DB.PageAuditManualProgress(id)
  if e!=nil{http.Error(w,"database error",500);return}
  sitemap,e:=s.DB.SitemapForMonitor(id)
  if e!=nil{http.Error(w,"database error",500);return}
- total:=max(0,config.Total)
- checked:=max(0,min(total,config.Checked))
- known,missing,unknown,unchecked:=pageCoverage(total,checked,issues.ExtendedKnown)
+ known,missing,unknown,unchecked:=pageCoverage(total,checked,extended)
  w.Header().Set("Content-Type","application/json")
- _=json.NewEncoder(w).Encode(pageProgressResponse{total,checked,known,missing,unknown,unchecked,manual,monitor.Enabled&&config.Enabled&&sitemap.Enabled&&total>0})
+ _=json.NewEncoder(w).Encode(pageProgressResponse{total,checked,known,missing,unknown,unchecked,manual,monitor.Enabled&&enabled&&sitemap.Enabled&&total>0})
 }

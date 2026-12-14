@@ -90,6 +90,10 @@ if(location.hash==='#hosting-create-account'){
     set('[data-manual-state]',(m.Paused?'Приостановлен':m.Pending>0?'Выполняется':'Завершён')+' · Начало (UTC): '+m.StartedAt+(m.FinishedAt?' · Завершение: '+m.FinishedAt:''));
     set('[data-manual-counts]','Обработано: '+m.Completed+' · В очереди: '+m.Pending+' · Пропущено: '+m.Skipped);
    }
+   const form=document.querySelector('[data-progress-recrawl-form]');
+   const unavailable=document.querySelector('[data-progress-unavailable]');
+   if(form)form.hidden=!d.ManualAllowed;
+   if(unavailable)unavailable.hidden=d.ManualAllowed;
    const button=document.querySelector('[data-progress-recrawl]');
    if(button)button.disabled=!d.ManualAllowed||(m.FullSite&&m.Pending>0);
    status.textContent='Прогресс обновлён: '+new Date().toLocaleTimeString('ru-RU')+' · Таблица и счётчики замечаний обновляются вручную';
