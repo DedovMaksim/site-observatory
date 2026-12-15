@@ -70,6 +70,17 @@ func(d *DB) MigratePageAudit()error{
  PRIMARY KEY(monitor_id,url),
  FOREIGN KEY(monitor_id,url) REFERENCES page_audit_results(monitor_id,url) ON DELETE CASCADE
  );
+ CREATE TABLE IF NOT EXISTS page_audit_robots_diagnostics(
+ monitor_id INTEGER NOT NULL,
+ url TEXT NOT NULL,
+ checked_at TEXT NOT NULL,
+ googlebot_index_status TEXT NOT NULL,
+ yandex_index_status TEXT NOT NULL,
+ all_index_status TEXT NOT NULL,
+ diagnostics_json TEXT NOT NULL,
+ PRIMARY KEY(monitor_id,url),
+ FOREIGN KEY(monitor_id,url) REFERENCES page_audit_indexability(monitor_id,url) ON DELETE CASCADE
+ );
  CREATE TABLE IF NOT EXISTS page_audit_extended(
  monitor_id INTEGER NOT NULL,
  url TEXT NOT NULL,

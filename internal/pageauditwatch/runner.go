@@ -52,7 +52,8 @@ func(r *Runner) tick(ctx context.Context){
    result.Noindex=pageaudit.Noindex(meta.Robots)
    if code>=200 && code<300 && finalURL!="" {
     diagnosis:=pageaudit.DiagnoseCanonical(finalURL,meta,result.IsHTML && strings.TrimSpace(body)!="")
-    result.Indexability=&storage.PageIndexability{ResponseURL:finalURL,Canonical:diagnosis}
+    robotsDiagnosis:=pageaudit.DiagnoseRobots(meta,result.IsHTML,result.IsHTML && strings.TrimSpace(body)!="",true)
+    result.Indexability=&storage.PageIndexability{ResponseURL:finalURL,Canonical:diagnosis,Robots:&robotsDiagnosis}
    }
    if result.IsHTML && code>=200 && code<300 && strings.TrimSpace(body)!="" {
     result.ExtendedKnown=true
