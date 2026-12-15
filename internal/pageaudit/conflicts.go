@@ -46,6 +46,7 @@ type ConflictInput struct {
  URL string
  ResponseURL string
  ResponseKnown bool
+ FetchFailed bool
  HTTPStatus int
  InSitemap bool
  Canonical *CanonicalDiagnosis
@@ -56,6 +57,7 @@ type ConflictInput struct {
  Redirected bool
  RedirectLoop bool
  RedirectLimit bool
+ RedirectMalformed bool
 }
 
 // ConflictAnalysis reports only supported findings. Missing evidence is not

@@ -48,6 +48,7 @@ func(d *DB) PageConflictObservations(ctx context.Context,id int64,now time.Time)
   in.InSitemap=true
   row.checkedAt=checked.String
   in.HTTPStatus=int(status.Int64)
+  in.FetchFailed=checked.Valid&&lastError.String!=""
   if checked.Valid&&lastError.String==""&&response.Valid&&response.String!=""{
    in.ResponseURL=response.String
    in.ResponseKnown=true
@@ -69,6 +70,7 @@ func(d *DB) PageConflictObservations(ctx context.Context,id int64,now time.Time)
    in.Redirected=x.Length.Observed>0||x.Codes.TerminalRedirect||x.MalformedLocation
    in.RedirectLoop=x.Loop
    in.RedirectLimit=x.Length.LimitReached
+   in.RedirectMalformed=x.MalformedLocation
    if x.Complete&&lastError.String==""&&x.FinalStatus==in.HTTPStatus&&x.FinalURL!=""{
     in.ResponseKnown=true
     in.ResponseURL=x.FinalURL

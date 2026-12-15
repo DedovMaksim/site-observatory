@@ -48,11 +48,11 @@ func potentialDecision(in ConflictInput,crawl CrawlSignal,rules *RobotsScopeDiag
  source,se:=NormalizePageURL(in.URL)
  final,fe:=NormalizePageURL(in.ResponseURL)
  same:=se==nil&&fe==nil&&source.URL==final.URL
- own:=in.ResponseKnown&&same&&!in.Redirected&&in.HTTPStatus>=200&&in.HTTPStatus<300
+ own:=in.ResponseKnown&&same&&!in.FetchFailed&&!in.Redirected&&!in.RedirectLoop&&!in.RedirectLimit&&!in.RedirectMalformed&&in.HTTPStatus>=200&&in.HTTPStatus<300&&in.HTTPStatus!=204&&in.HTTPStatus!=205&&in.HTTPStatus!=206
  crawlKnown:=!crawl.Incomplete&&(crawl.Status=="allowed"||crawl.Status=="blocked")
  blocked:=crawlKnown&&crawl.Status=="blocked"
  noindex:=own&&rules!=nil&&rules.Combined.Noindex
- robotsKnown:=own&&rules!=nil&&!rules.Incomplete&&(rules.IndexStatus=="allowed"||rules.IndexStatus=="unspecified"||rules.IndexStatus=="blocked")
+ robotsKnown:=own&&rules!=nil&&!rules.Incomplete&&(rules.IndexStatus=="allowed"||rules.IndexStatus=="unspecified"||rules.IndexStatus=="blocked"&&noindex)
  canonicalKnown:=false
  other:=false
  if own&&in.Canonical!=nil&&!in.Canonical.Incomplete{
@@ -67,12 +67,30 @@ func potentialDecision(in ConflictInput,crawl CrawlSignal,rules *RobotsScopeDiag
   }
  }
  d.Incomplete=!own||!in.RedirectKnown||!crawlKnown||!robotsKnown||!canonicalKnown
+ if in.FetchFailed{add("fetch_failed")}
+ if in.RedirectKnown&&in.RedirectMalformed{add("redirect_malformed_location")}
  if in.RedirectKnown&&in.RedirectLoop{add("redirect_loop")}
  if in.RedirectKnown&&in.RedirectLimit{add("redirect_limit")}
  if in.RedirectKnown&&in.Redirected{add("redirect_observed")}
  if in.ResponseKnown&&in.HTTPStatus>=400&&in.HTTPStatus<=599{add("http_error")}
  if blocked{add("crawl_blocked")}
- if noindex{add("noindex")}
+ if noindex{
+  add("noindex")
+  switch rules.IndexRestrictionSource{
+  case "html":add("noindex_html")
+  case "http":add("noindex_http")
+  case "both":add("noindex_html");add("noindex_http")
+  }
+ }
+ if own&&rules!=nil&&rules.IndexConflict{add("robots_index_conflict")}
+ if own&&in.Canonical!=nil{
+  switch in.Canonical.Status{
+  case CanonicalConflict:add("canonical_conflict")
+  case CanonicalInvalid:add("canonical_invalid")
+  case CanonicalMissing:if canonicalKnown{add("canonical_missing")}
+  }
+ }
+ if in.ResponseKnown&&(in.HTTPStatus==204||in.HTTPStatus==205||in.HTTPStatus==206){add("response_without_full_content")}
  if other{add("canonical_other")}
  if !own{add("direct_response_unknown")}
  if !in.RedirectKnown{add("redirect_unknown")}
@@ -80,9 +98,9 @@ func potentialDecision(in ConflictInput,crawl CrawlSignal,rules *RobotsScopeDiag
  if !robotsKnown{add("robots_unknown")}
  if !canonicalKnown{add("canonical_unknown")}
  switch{
- case in.RedirectKnown&&in.RedirectLoop:
+ case in.FetchFailed||in.RedirectKnown&&(in.RedirectLoop||in.RedirectMalformed):
   d.Status=PotentialUnavailable
- case in.ResponseKnown&&in.HTTPStatus>=400&&in.HTTPStatus<=599:
+ case in.ResponseKnown&&(in.HTTPStatus>=400&&in.HTTPStatus<=599||in.HTTPStatus==204||in.HTTPStatus==205):
   d.Status=PotentialUnavailable
  case in.RedirectKnown&&(in.Redirected||in.RedirectLimit):
   d.Status=PotentialRedirect
