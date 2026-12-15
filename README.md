@@ -124,10 +124,13 @@ unset SO_API_KEY
 | GET | `/api/v1/incidents?monitor_id=1&limit=25` | Incident history (optional monitor filter) |
 | GET | `/api/v1/domains` | Registration/renewal information |
 | GET | `/api/v1/monitors/{id}/seo-issues?limit=25` | Current page-level HTTP/SEO findings |
+| GET | `/api/v1/monitors/{id}/indexability` | Potential indexability counts by crawler |
+| GET | `/api/v1/monitors/{id}/seo-page?url=...` | Stored diagnostics for one exact current sitemap URL |
+| GET | `/api/v1/monitors/{id}/seo-conflicts?limit=25` | Paginated conflict findings and severity summary |
 
 ### Pagination and SEO filters
 
-All four REST list endpoints accept `limit` (1–1000) and `offset` (0–10000000). SEO findings default to 100 records; incidents default to 25. Monitor and domain lists retain their full-list legacy response when neither pagination parameter is supplied. With explicit pagination their default page size is 100.
+All five REST list endpoints accept `limit` (1–1000) and `offset` (0–10000000). SEO findings default to 100 records; incidents default to 25. Monitor and domain lists retain their full-list legacy response when neither pagination parameter is supplied. With explicit pagination their default page size is 100.
 
 The original array keys (`issues`, `incidents`, `monitors`, `domains`) are preserved. Paginated responses also contain `total`, `limit`, `offset`, `returned`, `has_more`, and `next_offset` (null on the final page). Repeat the same filters and follow `next_offset` until `has_more` is false. SEO results are ordered by URL, incidents by start time and ID descending. Pagination reflects live data, not a frozen multi-request snapshot; changes between requests may affect membership.
 
@@ -156,7 +159,31 @@ curl -fsS -H "Authorization: Bearer ${SO_API_KEY}" \
 
 Never place a Bearer token in a URL. Network-facing use requires HTTPS and appropriate access controls and rate limiting. The existing MCP tools and embedded recent checks/incidents remain available.
 
-## MCP server (local stdio)
+### Potential indexability and conflicts (v0.11.0)
+
+All three new endpoints are read-only and use stored observations, without fetching the requested URL.
+
+- `indexability`: returns monitor_id, evaluated_at, total, checked, unchecked and counts for all, googlebot and yandex. Each crawler has seven mutually exclusive buckets: indexable, noindex, crawl_blocked, noncanonical, redirect, unavailable and unknown. Incomplete overlaps those buckets. The summary includes unchecked sitemap URLs.
+- `seo-page`: requires one exact, percent-encoded current sitemap URL (absolute HTTP(S), at most 2048 bytes, without credentials or fragments). Returns checked, checked_at, response URL/status, canonical, robots, crawl access, redirects, potential decisions and conflicts. Missing diagnostic snapshots may be null; an unchecked current member still returns HTTP 200. URLs outside the current sitemap return 404. This endpoint is not a live fetch or a URL normalization lookup.
+- `seo-conflicts`: accepts limit (1–1000, default 100), offset (0–10000000), severity (critical, warning, info, unknown), scope (page, all, googlebot, yandex) and code (up to 128 lowercase ASCII letters, digits or underscores). Filters combine with AND; scope matches exactly, unlike the UI crawler filter which can include general/page findings. Summary counts cover matching findings before pagination; sitemap_pages and incomplete_pages cover the full sitemap. Sorting is by severity priority, URL, code, scope and related URL. An unknown but valid code returns an empty result.
+
+Examples (run in Git Bash; replace monitor ID and URL):
+
+```bash
+read -rsp "API key: " SO_API_KEY; echo
+BASE=https://check.real-site.ru/api/v1/monitors/1
+curl -fsS -H "Authorization: Bearer ${SO_API_KEY}" "$BASE/indexability"
+curl -fsS -G -H "Authorization: Bearer ${SO_API_KEY}" \
+  --data-urlencode 'url=https://example.com/a?q=1&x=2' "$BASE/seo-page"
+curl -fsS -G -H "Authorization: Bearer ${SO_API_KEY}" \
+  --data 'severity=critical' --data 'scope=googlebot' \
+  --data 'limit=25' --data 'offset=0' "$BASE/seo-conflicts"
+unset SO_API_KEY BASE
+```
+
+Invalid input returns HTTP 400, invalid or missing Bearer authentication returns 401, and missing monitors or pages return 404. Error responses use a JSON error code. Do not interpret potential eligibility as actual search index inclusion.
+
+## MCP server (stdio, local or HTTPS-backed)
 
 Site Observatory provides a separate **read-only MCP server** for locally trusted AI tools. It does not expose a remote MCP port.
 
@@ -181,7 +208,7 @@ A VS Code workspace can use the following configuration in `.vscode/mcp.json` (*
 }
 ```
 
-In VS Code, start the server from the controls above the MCP configuration and enable its tools in your AI client. The example paths are local and must not be used for another machine without editing them. The MCP executable needs local read access to the existing SQLite data.
+In VS Code, start the server from the controls above the MCP configuration and enable its tools in your AI client. The example paths are local and must not be used for another machine without editing them. In local mode the executable opens the existing SQLite database using normal application startup (including migrations); it needs appropriate filesystem permissions. Its exposed tools are read-only, but the database connection itself is not opened in SQLite read-only mode.
 
 Available tools:
 
@@ -194,8 +221,47 @@ Available tools:
 | `get_seo_issues` | Sitemap page SEO/HTTP findings |
 | `get_seo_pages` | Paginated SEO findings and extended metadata; accepts monitor_id, limit (1–100), offset, description, h1 and extended_issue |
 | `get_domain_expiry` | Domain expiry information |
+| `get_indexability_summary` | Potential indexability summary; monitor_id required |
+| `get_seo_page_diagnostics` | Exact current sitemap URL diagnostics; monitor_id and url required |
+| `get_seo_conflicts` | Paginated conflicts; monitor_id required, optional limit (1–100), offset, severity, scope and code |
 
 MCP uses the `2025-11-25` protocol lifecycle over stdio and supports `tools/list` and `tools/call`. AI tools have **no monitor, user or settings mutation capabilities** through this server. A local MCP client still has access to the underlying operating-system account's files; configure it only in trusted workspaces.
+
+### Remote HTTPS mode
+
+The same stdio executable can run on a workstation without access to the VDS database. It calls the server's authenticated REST API; no remote MCP listener is needed. Use a dedicated API key and a trusted HTTPS origin. The client verifies TLS, refuses redirects, has a 30-second HTTP timeout and caps successful response bodies at 32 MiB.
+
+Start it from Git Bash with credentials inherited through the environment:
+
+```bash
+export SO_API_URL=https://check.real-site.ru
+read -rsp "API key: " SO_API_KEY; echo
+export SO_API_KEY
+./bin/site-observatory-mcp.exe
+unset SO_API_KEY SO_API_URL
+```
+
+For an MCP client such as Orca, configure the executable as a stdio server with no local data argument, and supply SO_API_URL and SO_API_KEY using its environment/secret configuration. Exact client UI and configuration syntax may vary. Alternatively pass `-api https://check.real-site.ru` instead of SO_API_URL; the key must still be supplied through SO_API_KEY. Do not put keys in command-line arguments, committed configuration or chat logs. Restart the MCP process after replacing its executable. The three new tools require server v0.11.0; earlier tools remain available on compatible older servers.
+
+Example tool arguments:
+
+```json
+{"monitor_id":1}
+```
+
+for get_indexability_summary;
+
+```json
+{"monitor_id":1,"url":"https://example.com/a?q=1&x=2"}
+```
+
+for get_seo_page_diagnostics;
+
+```json
+{"monitor_id":1,"severity":"critical","scope":"googlebot","limit":25,"offset":0}
+```
+
+for get_seo_conflicts. Follow next_offset while has_more is true. All tools are read-only; remote access uses the permissions of the supplied API key. Verify tools/list and all ten tools after upgrading both client and server.
 
 ## Deploying to Linux VDS
 
@@ -242,7 +308,7 @@ Site Observatory enforces URL validation and public-IP restrictions for outgoing
 cmd/
   server/              Web UI and background workers
   apikey/              Local API key provisioning
-  mcp/                 Local MCP stdio executable
+  mcp/                 MCP stdio executable (local or HTTPS-backed)
 internal/
   api/                 REST v1 handlers
   auth/                Login, sessions and CSRF
