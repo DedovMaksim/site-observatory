@@ -14,8 +14,9 @@ import (
 type Runner struct {
  DB *storage.DB
  fetchPage func(context.Context,string,string)(int,string,http.Header,string,error)
+ fetchTrace func(context.Context,string,string)(sitemap.PageTrace,error)
 }
-func New(db *storage.DB)*Runner{return &Runner{DB:db,fetchPage:sitemap.FetchPageDetailed}}
+func New(db *storage.DB)*Runner{return &Runner{DB:db,fetchTrace:sitemap.FetchPageTrace}}
 func(r *Runner) Run(ctx context.Context){
  r.tick(ctx)
  ticker:=time.NewTicker(time.Minute);defer ticker.Stop()
@@ -34,12 +35,22 @@ func(r *Runner) tick(ctx context.Context){
   if err!=nil{log.Printf("page audit target: %v",err);continue}
   if !ready{continue}
   pageCtx,cancel:=context.WithTimeout(ctx,15*time.Second)
-  fetch:=r.fetchPage
-  if fetch==nil{fetch=sitemap.FetchPageDetailed}
-  code,body,headers,finalURL,e:=fetch(pageCtx,item.SiteURL,item.URL)
+  var trace sitemap.PageTrace
+  var e error
+  var redirects *storage.PageRedirectSnapshot
+  if r.fetchPage!=nil{
+   // Legacy test seam has no redirect observation.
+   trace.Status,trace.Body,trace.Header,trace.FinalURL,e=r.fetchPage(pageCtx,item.SiteURL,item.URL)
+  }else{
+   fetch:=r.fetchTrace
+   if fetch==nil{fetch=sitemap.FetchPageTrace}
+   trace,e=fetch(pageCtx,item.SiteURL,item.URL)
+   redirects=storage.NewPageRedirectSnapshot(trace,e)
+  }
+  code,body,headers,finalURL:=trace.Status,trace.Body,trace.Header,trace.FinalURL
   cancel()
   if ctx.Err()!=nil{return}
-  result:=storage.PageAuditResult{URL:item.URL,Status:code}
+  result:=storage.PageAuditResult{URL:item.URL,Status:code,Redirects:redirects}
   if e!=nil {
    result.Error=e.Error()
    if len(result.Error)>400{result.Error=result.Error[:400]}

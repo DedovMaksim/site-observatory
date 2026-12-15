@@ -26,6 +26,7 @@ type PageAuditResult struct{
  IsHTML bool
  ExtendedKnown bool
  Indexability *PageIndexability
+ Redirects *PageRedirectSnapshot
  Description,H1 string
  DescriptionCount,DescriptionLength int
  HeadingCounts [6]int
@@ -58,6 +59,18 @@ func(d *DB) MigratePageAudit()error{
  noindex INTEGER NOT NULL DEFAULT 0,
  last_error TEXT NOT NULL DEFAULT '',
  PRIMARY KEY(monitor_id,url)
+ );
+ CREATE TABLE IF NOT EXISTS page_audit_redirects(
+ monitor_id INTEGER NOT NULL,
+ url TEXT NOT NULL,
+ checked_at TEXT NOT NULL,
+ observed INTEGER NOT NULL,
+ loop INTEGER NOT NULL,
+ long_chain INTEGER NOT NULL,
+ limit_reached INTEGER NOT NULL,
+ diagnostics_json TEXT NOT NULL,
+ PRIMARY KEY(monitor_id,url),
+ FOREIGN KEY(monitor_id,url) REFERENCES page_audit_results(monitor_id,url) ON DELETE CASCADE
  );
  CREATE TABLE IF NOT EXISTS page_audit_indexability(
  monitor_id INTEGER NOT NULL,
@@ -226,6 +239,7 @@ func(d *DB) savePageAudit(ctx context.Context,id int64,v PageAuditResult,manualI
  if err!=nil{return err}
  if err=savePageAuditExtended(ctx,tx,id,v);err!=nil{return err}
  if err=savePageIndexability(ctx,tx,id,v);err!=nil{return err}
+ if err=savePageRedirects(ctx,tx,id,v);err!=nil{return err}
  if err=updatePageAlerts(ctx,tx,id,old,v,baseline,time.Now().UTC());err!=nil{return err}
  if !baseline {
   events:=[][2]string{}

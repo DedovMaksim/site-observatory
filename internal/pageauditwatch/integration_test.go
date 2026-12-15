@@ -13,6 +13,7 @@ import (
  "example.com/site-observatory/internal/mcp"
  "example.com/site-observatory/internal/observatory"
  "example.com/site-observatory/internal/storage"
+ "example.com/site-observatory/internal/sitemap"
 )
 
 func TestManualRecrawlEndToEnd(t *testing.T){
@@ -26,10 +27,10 @@ func TestManualRecrawlEndToEnd(t *testing.T){
  if e=db.SavePageAudit(ctx,id,storage.PageAuditResult{URL:u,Status:200,Title:"Old",Canonical:u});e!=nil{t.Fatal(e)}
  if _,e=db.QueuePageAudit(ctx,id,u);e!=nil{t.Fatal(e)}
  r:=New(db);calls:=0
- r.fetchPage=func(_ context.Context,site,page string)(int,string,http.Header,string,error){
+ r.fetchTrace=func(_ context.Context,site,page string)(sitemap.PageTrace,error){
   calls++
   if site!="https://example.com"||page!=u{t.Fatalf("wrong target %s %s",site,page)}
-  return 200,`<html><head><title>New</title><link rel="canonical" href="https://example.com/a"><meta name="description" content="Описание"><meta name="robots" content="index, follow"></head><body><h1>Заголовок</h1><h3>Раздел</h3></body></html>`,http.Header{"Content-Type":[]string{"text/html; charset=utf-8"}},u,nil
+  return sitemap.PageTrace{Status:200,Body:`<html><head><title>New</title><link rel="canonical" href="https://example.com/a"><meta name="description" content="Описание"><meta name="robots" content="index, follow"></head><body><h1>Заголовок</h1><h3>Раздел</h3></body></html>`,Header:http.Header{"Content-Type":[]string{"text/html; charset=utf-8"}},FinalURL:u},nil
  }
  r.tick(ctx);r.tick(ctx)
  if calls!=1{t.Fatalf("expected one fetch, got %d",calls)}
@@ -37,6 +38,7 @@ func TestManualRecrawlEndToEnd(t *testing.T){
  rows,e:=db.PageAuditFiltered(storage.PageAuditFilter{MonitorID:id,Status:"heading-skips"});if e!=nil||len(rows.Results)!=1{t.Fatalf("filter %+v %v",rows,e)}
  v:=rows.Results[0];if v.Title!="New"||v.Description!="Описание"||v.DescriptionLength!=8||v.H1!="Заголовок"||v.HeadingCounts!=[6]int{1,0,1}||v.HeadingLevelSkips!=1{t.Fatalf("snapshot %+v",v)}
  idx,e:=db.PageIndexabilityForURL(id,u);if e!=nil||idx==nil||idx.Canonical.Status!="self"||idx.Canonical.Target!=u||idx.Robots==nil||idx.Robots.Googlebot.IndexStatus!="allowed"{t.Fatalf("indexability %+v %v",idx,e)}
+ redirects,e:=db.PageRedirectsForURL(id,u);if e!=nil||redirects==nil||!redirects.Complete||redirects.Length.Observed!=0{t.Fatalf("redirects %+v %v",redirects,e)}
  key,e:=db.CreateAPIKey("integration");if e!=nil{t.Fatal(e)}
  req:=httptest.NewRequest("GET","/api/v1/monitors/1/seo-issues?extended_issue=heading-skips",nil);req.Header.Set("Authorization","Bearer "+key)
  w:=httptest.NewRecorder();api.New(db).ServeHTTP(w,req)
