@@ -70,3 +70,33 @@ func TestCanonicalGraphRedirectSourceAndFailedNoindex(t *testing.T){
  if !g.Target.HTTPProblem||g.Target.Noindex{t.Fatalf("failed target %+v",g)}
  if _,ok:=analyzeCanonicalGraph(nodes,nil)[b];ok{t.Fatal("failed source has a canonical graph")}
 }
+
+func TestCanonicalGraphStoredCrawlAccess(t *testing.T){
+ db,err:=Open(filepath.Join(t.TempDir(),"graph-robots.db"));if err!=nil{t.Fatal(err)};defer db.Close()
+ ctx:=context.Background()
+ id,err:=db.CreateMonitor("Example","https://example.com",60,10,true);if err!=nil{t.Fatal(err)}
+ a:="https://example.com/a"
+ if err=db.ConfigureSitemap(id,true,"https://example.com/sitemap.xml");err!=nil{t.Fatal(err)}
+ if err=db.RecordSitemap(ctx,id,[]string{a},1);err!=nil{t.Fatal(err)}
+ if err=db.ConfigureRobots(id,true);err!=nil{t.Fatal(err)}
+ save:=func(target string){
+  t.Helper()
+  v:=PageAuditResult{URL:a,Status:200,Indexability:&PageIndexability{ResponseURL:a,Canonical:pageaudit.CanonicalDiagnosis{Status:pageaudit.CanonicalOther,Target:target}}}
+  if err:=db.SavePageAudit(ctx,id,v);err!=nil{t.Fatal(err)}
+ }
+ get:=func()CanonicalTargetCheck{
+  t.Helper()
+  graph,err:=db.CanonicalGraph(ctx,id);if err!=nil{t.Fatal(err)}
+  result,ok:=graph[a];if !ok{t.Fatal("missing source")};return result.Target
+ }
+ save("https://example.com/private/b")
+ if v:=get();v.CrawlAccess.All.Status!="unknown"{t.Fatalf("pending %+v",v)}
+ if err=db.RecordRobotsForSite(ctx,id,"https://example.com","User-agent: *\nDisallow: /private/\nUser-agent: Googlebot\nAllow: /");err!=nil{t.Fatal(err)}
+ if v:=get();v.InSitemap||v.Checked||v.CrawlAccess.All.Status!="blocked"||v.CrawlAccess.Googlebot.Status!="allowed"||v.CrawlAccess.Yandex.Status!="blocked"{t.Fatalf("outside sitemap %+v",v)}
+ if err=db.RecordRobotsForSite(ctx,id,"https://example.com","User-agent: *\nAllow: /");err!=nil{t.Fatal(err)}
+ if v:=get();v.CrawlAccess.All.Status!="allowed"{t.Fatalf("updated rules %+v",v)}
+ save("http://example.com/private/b")
+ if v:=get();v.CrawlAccess.Reason!="origin_mismatch"||v.CrawlAccess.Googlebot.Status!="unknown"{t.Fatalf("other origin %+v",v)}
+ save("https://external.example/b")
+ if v:=get();v.CrawlAccess.Reason!="origin_mismatch"{t.Fatalf("external %+v",v)}
+}

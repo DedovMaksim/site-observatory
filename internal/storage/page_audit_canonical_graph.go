@@ -3,6 +3,7 @@ package storage
 import (
  "context"
  "database/sql"
+ "time"
 
  "example.com/site-observatory/internal/pageaudit"
 )
@@ -22,6 +23,7 @@ type CanonicalTargetCheck struct {
  RedirectKnown bool
  Redirect bool
  CheckedAt string
+ CrawlAccess RobotsAccess
 }
 
 // CanonicalGraphResult describes observed links, not live target availability.
@@ -42,7 +44,7 @@ type canonicalGraphNode struct {
  checked bool
 }
 
-// CanonicalGraph loads only the current sitemap of one monitor in one query.
+// CanonicalGraph loads the current sitemap and one stored robots snapshot.
 // Recomputing on read avoids stale derived relations when a target is revisited.
 // It never follows canonical URLs over the network.
 func(d *DB) CanonicalGraph(ctx context.Context,id int64)(map[string]CanonicalGraphResult,error){
@@ -72,7 +74,21 @@ func(d *DB) CanonicalGraph(ctx context.Context,id int64)(map[string]CanonicalGra
   nodes[key.URL]=n
  }
  if err=rows.Err();err!=nil{return nil,err}
- return analyzeCanonicalGraph(nodes,ambiguous),nil
+ if err=rows.Close();err!=nil{return nil,err}
+ graph:=analyzeCanonicalGraph(nodes,ambiguous)
+ if len(graph)==0{return graph,nil}
+ evaluator,err:=d.LoadRobotsAccess(ctx,id,time.Now())
+ if err!=nil{return nil,err}
+ // A target may be outside the sitemap but still covered by this origin.
+ // Reuse each unique target decision without fetching the URL.
+ cache:=map[string]RobotsAccess{}
+ for source,result:=range graph{
+  access,ok:=cache[result.Target.URL]
+  if !ok{access=evaluator.Evaluate(result.Target.URL);cache[result.Target.URL]=access}
+  result.Target.CrawlAccess=access
+  graph[source]=result
+ }
+ return graph,nil
 }
 
 func analyzeCanonicalGraph(nodes map[string]canonicalGraphNode,ambiguous map[string]bool)map[string]CanonicalGraphResult{
