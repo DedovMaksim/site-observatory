@@ -23,6 +23,7 @@ func New(db *storage.DB)http.Handler{
  mux.HandleFunc("GET /api/v1/incidents",h.incidents)
  mux.HandleFunc("GET /api/v1/domains",h.domains)
  mux.HandleFunc("GET /api/v1/monitors/{id}/seo-issues",h.seo)
+ mux.HandleFunc("GET /api/v1/monitors/{id}/indexability",h.indexability)
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
   w.Header().Set("X-Content-Type-Options","nosniff")
