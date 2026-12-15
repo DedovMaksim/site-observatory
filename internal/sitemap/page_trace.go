@@ -7,6 +7,8 @@ import (
  "net/http"
  "net/url"
  "strings"
+
+ "example.com/site-observatory/internal/pageaudit"
 )
 
 // RedirectHop is a received redirect and its resolved destination.
@@ -23,9 +25,13 @@ type PageTrace struct {
  Header http.Header
  FinalURL string
  Hops []RedirectHop
+ Loop bool
+ LoopURL string
 }
 
-// FetchPageTrace observes the same requests as FetchPageDetailed, preserving
+var ErrRedirectLoop = errors.New("page redirect loop detected")
+
+// FetchPageTrace observes redirects during page fetching, preserving
 // the existing timeout, DNS protections, and redirect limit.
 func FetchPageTrace(ctx context.Context,siteURL,pageURL string)(PageTrace,error){
  site,err:=url.Parse(siteURL)
@@ -49,6 +55,17 @@ func fetchPageTrace(ctx context.Context,pageURL string,base *http.Client)(PageTr
   if next.Response!=nil{hop.Status=next.Response.StatusCode}
   var e error
   if policy!=nil{e=policy(next,via)}else if len(via)>=10{e=errors.New("stopped after 10 redirects")}
+  // Detect repeated destinations within this request chain. Preserve a
+  // policy rejection when it has already occurred, but record the loop.
+  key:=redirectKey(next.URL.String())
+  for _,prior:=range via{
+   if redirectKey(prior.URL.String())==key{
+    out.Loop=true
+    out.LoopURL=next.URL.String()
+    if e==nil{e=ErrRedirectLoop}
+    break
+   }
+  }
   hop.Followed=e==nil
   out.Hops=append(out.Hops,hop)
   return e
@@ -70,4 +87,11 @@ func fetchPageTrace(ctx context.Context,pageURL string,base *http.Client)(PageTr
  if len(content)>limit{return out,errors.New("HTML response exceeds 2 MiB limit")}
  out.Body=string(content)
  return out,nil
+}
+
+// redirectKey is conservative: path case, query ordering, and reserved
+// escapes remain significant. Long or unsupported URLs use exact identity.
+func redirectKey(raw string)string{
+ if u,err:=pageaudit.NormalizePageURL(raw);err==nil{return u.URL}
+ return raw
 }

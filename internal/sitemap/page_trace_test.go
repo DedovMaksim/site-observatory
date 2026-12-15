@@ -2,6 +2,7 @@ package sitemap
 
 import (
  "context"
+ "errors"
  "fmt"
  "io"
  "net/http"
@@ -44,4 +45,29 @@ func TestPageTraceNoRedirect(t *testing.T){
  c:=traceClient(map[string]struct{code int;location string}{"https://example.com/a":{404,""}},&calls)
  got,err:=fetchPageTrace(context.Background(),"https://example.com/a",c)
  if err!=nil||calls!=1||got.Status!=404||len(got.Hops)!=0{t.Fatalf("trace %+v calls %d err %v",got,calls,err)}
+}
+
+func TestPageTraceRedirectLoops(t *testing.T){
+ for _,tc:=range []struct{name,start string;routes map[string]struct{code int;location string};calls int;loopURL string}{
+  {"self","https://example.com/a",map[string]struct{code int;location string}{"https://example.com/a":{301,"/a"}},1,"https://example.com/a"},
+  {"cycle","https://example.com/a",map[string]struct{code int;location string}{"https://example.com/a":{302,"/b"},"https://example.com/b":{307,"/a"}},2,"https://example.com/a"},
+  {"default port","https://example.com/a",map[string]struct{code int;location string}{"https://example.com/a":{301,"https://EXAMPLE.com:443/a"}},1,"https://EXAMPLE.com:443/a"},
+ }{
+  t.Run(tc.name,func(t *testing.T){
+   calls:=0
+   got,err:=fetchPageTrace(context.Background(),tc.start,traceClient(tc.routes,&calls))
+   if !errors.Is(err,ErrRedirectLoop)||!got.Loop||got.LoopURL!=tc.loopURL||calls!=tc.calls||len(got.Hops)!=tc.calls||got.Hops[len(got.Hops)-1].Followed{t.Fatalf("trace %+v calls %d err %v",got,calls,err)}
+  })
+ }
+}
+func TestPageTraceDistinctPathsAndQueries(t *testing.T){
+ calls:=0
+ c:=traceClient(map[string]struct{code int;location string}{
+  "https://example.com/a":{301,"/A"},
+  "https://example.com/A":{302,"/A?x=1"},
+  "https://example.com/A?x=1":{302,"/A?x=2"},
+  "https://example.com/A?x=2":{200,""},
+ },&calls)
+ got,err:=fetchPageTrace(context.Background(),"https://example.com/a",c)
+ if err!=nil||got.Loop||calls!=4||len(got.Hops)!=3{t.Fatalf("trace %+v calls %d err %v",got,calls,err)}
 }
