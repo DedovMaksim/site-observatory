@@ -398,26 +398,46 @@ func (d *DB) PageAuditIssueCounts(id int64)(PageAuditIssueCounts,error){
 func(d *DB) pageAuditIntersect(filter PageAuditFilter,urls map[string]bool,from,where string,args []any)(PageAuditPage,error){
  result:=PageAuditPage{Page:1,PageSize:filter.PageSize,Results:[]PageAuditResult{}}
  if len(urls)==0{return result,nil}
- query:=`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error`+pageAuditExtendedColumns+from+pageAuditExtendedJoin+where+` ORDER BY (p.http_status>=400 OR p.http_status=0 OR p.last_error<>'' OR p.noindex=1) DESC,p.checked_at DESC,p.url ASC`
- rows,err:=d.Query(query,args...);if err!=nil{return PageAuditPage{},err};defer rows.Close()
- // Retain only the requested page and the last page, for out-of-range requests.
- requested:=[]PageAuditResult{}
- last:=[]PageAuditResult{}
+ // Keep the candidate scan and detail fetch in the same SQLite snapshot.
+ tx,err:=d.Begin();if err!=nil{return PageAuditPage{},err};defer tx.Rollback()
+ order:=` ORDER BY (p.http_status>=400 OR p.http_status=0 OR p.last_error<>'' OR p.noindex=1) DESC,p.checked_at DESC,p.url ASC`
+ rows,err:=tx.Query(`SELECT p.url`+from+pageAuditExtendedJoin+where+order,args...)
+ if err!=nil{return PageAuditPage{},err};defer rows.Close()
+ requested:=[]string{}
+ last:=[]string{}
  for rows.Next(){
-  var v PageAuditResult;var noindex int
-  if err=scanPageAuditExtended(rows,&v,&noindex);err!=nil{return PageAuditPage{},err}
-  if !urls[v.URL]{continue}
-  v.Noindex=noindex!=0;decoratePageAudit(&v)
+  var raw string
+  if err=rows.Scan(&raw);err!=nil{return PageAuditPage{},err}
+  if !urls[raw]{continue}
   n:=result.Total
   if n%filter.PageSize==0{last=last[:0]}
-  last=append(last,v)
-  if n/filter.PageSize==filter.Page-1{requested=append(requested,v)}
+  last=append(last,raw)
+  if n/filter.PageSize==filter.Page-1{requested=append(requested,raw)}
   result.Total++
  }
  if err=rows.Err();err!=nil{return PageAuditPage{},err}
+ if err=rows.Close();err!=nil{return PageAuditPage{},err}
  maxPage:=max(1,(result.Total+filter.PageSize-1)/filter.PageSize)
  result.Page=min(filter.Page,maxPage)
  result.HasPrevious=result.Page>1;result.HasNext=result.Page<maxPage
- if filter.Page>maxPage{result.Results=last}else{result.Results=requested}
+ selected:=requested
+ if filter.Page>maxPage{selected=last}
+ if len(selected)>0{
+  // At most PageSize (100) URL parameters, independent of sitemap size.
+  placeholders:=strings.TrimRight(strings.Repeat("?,",len(selected)),",")
+  detailArgs:=[]any{filter.MonitorID}
+  for _,raw:=range selected{detailArgs=append(detailArgs,raw)}
+  query:=`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error`+pageAuditExtendedColumns+from+pageAuditExtendedJoin+` WHERE p.monitor_id=? AND p.url IN (`+placeholders+`)`+order
+  details,e:=tx.Query(query,detailArgs...);if e!=nil{return PageAuditPage{},e};defer details.Close()
+  for details.Next(){
+   var v PageAuditResult;var noindex int
+   if e=scanPageAuditExtended(details,&v,&noindex);e!=nil{return PageAuditPage{},e}
+   v.Noindex=noindex!=0;decoratePageAudit(&v)
+   result.Results=append(result.Results,v)
+  }
+  if e=details.Err();e!=nil{return PageAuditPage{},e}
+  if e=details.Close();e!=nil{return PageAuditPage{},e}
+ }
+ if err=tx.Commit();err!=nil{return PageAuditPage{},err}
  return result,nil
 }
