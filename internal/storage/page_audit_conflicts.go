@@ -30,7 +30,10 @@ type conflictObservationRow struct {
 // using one joined page query and one robots snapshot. Target changes are
 // reflected on read, without rewriting the source page's audit.
 func(d *DB) PageConflictObservations(ctx context.Context,id int64,now time.Time)(map[string]PageConflictObservation,error){
- rows,err:=d.QueryContext(ctx,`SELECT s.url,p.checked_at,p.http_status,p.last_error,
+ tx,err:=d.BeginTx(ctx,nil)
+ if err!=nil{return nil,err}
+ defer tx.Rollback()
+ rows,err:=tx.QueryContext(ctx,`SELECT s.url,p.checked_at,p.http_status,p.last_error,
  i.response_url,i.canonical_json,r.diagnostics_json,x.diagnostics_json
  FROM sitemap_urls s
  LEFT JOIN page_audit_results p ON p.monitor_id=s.monitor_id AND p.url=s.url
@@ -97,9 +100,11 @@ func(d *DB) PageConflictObservations(ctx context.Context,id int64,now time.Time)
  if err=rows.Err();err!=nil{return nil,err}
  if err=rows.Close();err!=nil{return nil,err}
  out:=make(map[string]PageConflictObservation,len(all))
- if len(all)==0{return out,nil}
- evaluator,err:=d.LoadRobotsAccess(ctx,id,now)
+ if len(all)==0{if err=tx.Commit();err!=nil{return nil,err};return out,nil}
+ evaluator,err:=loadRobotsAccess(ctx,tx,id,now)
  if err!=nil{return nil,err}
+ // Release the database connection before CPU-only diagnostic evaluation.
+ if err=tx.Commit();err!=nil{return nil,err}
  cache:=map[string]RobotsAccess{}
  crawl:=func(raw string)pageaudit.CrawlSignals{
   a,ok:=cache[raw]

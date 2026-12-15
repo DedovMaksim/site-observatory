@@ -38,11 +38,17 @@ func robotsOrigin(raw string)string{
 // LoadRobotsAccess reads one snapshot and compiles rules once for reuse.
 // Old snapshots without origin provenance are deliberately unknown.
 func(d *DB) LoadRobotsAccess(ctx context.Context,id int64,now time.Time)(RobotsAccessEvaluator,error){
+ return loadRobotsAccess(ctx,d,id,now)
+}
+
+// Both DB and Tx implement this narrow interface, allowing callers to read
+// robots provenance in the same snapshot as page diagnostics.
+func loadRobotsAccess(ctx context.Context,q interface{QueryRowContext(context.Context,string,...any)*sql.Row},id int64,now time.Time)(RobotsAccessEvaluator,error){
  var e RobotsAccessEvaluator
  var enabled int
  var status,content,site string
  var origin,observed sql.NullString
- err:=d.QueryRowContext(ctx,`SELECT r.enabled,r.status,r.content,r.last_checked,m.url,o.origin,o.checked_at
+ err:=q.QueryRowContext(ctx,`SELECT r.enabled,r.status,r.content,r.last_checked,m.url,o.origin,o.checked_at
  FROM robots_settings r JOIN monitors m ON m.id=r.monitor_id
  LEFT JOIN robots_snapshot_origin o ON o.monitor_id=r.monitor_id WHERE r.monitor_id=?`,id).Scan(&enabled,&status,&content,&e.checkedAt,&site,&origin,&observed)
  if err==sql.ErrNoRows{e.reason="missing_snapshot";return e,nil}
