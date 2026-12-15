@@ -28,6 +28,9 @@ type PageTrace struct {
  Loop bool
  LoopURL string
  LimitReached bool
+ LastResponseURL string
+ LastResponseStatus int
+ MalformedLocation bool
 }
 
 var ErrRedirectLoop = errors.New("page redirect loop detected")
@@ -67,6 +70,22 @@ func fetchPageTrace(ctx context.Context,pageURL string,base *http.Client)(PageTr
  if err!=nil{return out,err}
  req.Header.Set("User-Agent","SiteObservatory/0.6 (+page-audit)")
  client:=*base
+ transport:=base.Transport
+ if transport==nil{transport=http.DefaultTransport}
+ client.Transport=pageTraceTransport{base:transport,observe:func(r *http.Request,resp *http.Response){
+  out.LastResponseURL=r.URL.String()
+  out.LastResponseStatus=resp.StatusCode
+  switch resp.StatusCode{
+  case 301,302,303,307,308:
+   location:=resp.Header.Get("Location")
+   if location!=""{
+    if _,err:=r.URL.Parse(location);err!=nil{
+     out.MalformedLocation=true
+     out.Hops=append(out.Hops,RedirectHop{From:r.URL.String(),Status:resp.StatusCode})
+    }
+   }
+  }
+ }}
  policy:=base.CheckRedirect
  client.CheckRedirect=func(next *http.Request,via []*http.Request)error{
   hop:=RedirectHop{To:next.URL.String()}
@@ -114,4 +133,16 @@ func fetchPageTrace(ctx context.Context,pageURL string,base *http.Client)(PageTr
 func redirectKey(raw string)string{
  if u,err:=pageaudit.NormalizePageURL(raw);err==nil{return u.URL}
  return raw
+}
+
+// Observe headers before net/http parses Location, without reading the body or
+// issuing another request. A malformed destination is not recorded as a URL.
+type pageTraceTransport struct {
+ base http.RoundTripper
+ observe func(*http.Request,*http.Response)
+}
+func(t pageTraceTransport)RoundTrip(r *http.Request)(*http.Response,error){
+ resp,err:=t.base.RoundTrip(r)
+ if err==nil&&resp!=nil{t.observe(r,resp)}
+ return resp,err
 }

@@ -20,12 +20,15 @@ type PageRedirectSnapshot struct {
  Loop bool
  LoopURL string
  Complete bool
+ LastResponseURL string
+ LastResponseStatus int
+ MalformedLocation bool
 }
 
 func NewPageRedirectSnapshot(p sitemap.PageTrace,fetchErr error)*PageRedirectSnapshot{
  // No received response or redirect is not evidence of zero redirects.
- if p.Status==0&&len(p.Hops)==0{return nil}
- return &PageRedirectSnapshot{Hops:p.Hops,FinalURL:p.FinalURL,FinalStatus:p.Status,Length:p.RedirectLength(),Codes:p.RedirectCodes(),Loop:p.Loop,LoopURL:p.LoopURL,Complete:fetchErr==nil}
+ if p.Status==0&&len(p.Hops)==0&&p.LastResponseStatus==0{return nil}
+ return &PageRedirectSnapshot{Hops:p.Hops,FinalURL:p.FinalURL,FinalStatus:p.Status,Length:p.RedirectLength(),Codes:p.RedirectCodes(),Loop:p.Loop,LoopURL:p.LoopURL,Complete:fetchErr==nil,LastResponseURL:p.LastResponseURL,LastResponseStatus:p.LastResponseStatus,MalformedLocation:p.MalformedLocation}
 }
 
 func savePageRedirects(ctx context.Context,tx *sql.Tx,id int64,v PageAuditResult)error{

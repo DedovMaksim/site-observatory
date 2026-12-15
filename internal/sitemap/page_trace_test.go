@@ -97,3 +97,20 @@ func TestPageTracePolicyRejectionIsNotLimit(t *testing.T){
  d:=got.RedirectLength()
  if err==nil||d.LimitReached||d.Long||d.Observed!=1||d.Followed!=0{t.Fatalf("trace %+v length %+v err %v",got,d,err)}
 }
+
+func TestPageTraceMalformedLocation(t *testing.T){
+ calls:=0
+ c:=traceClient(map[string]struct{code int;location string}{
+  "https://example.com/a":{301,"/b"},
+  "https://example.com/b":{302,"/bad%ZZ"},
+ },&calls)
+ got,err:=fetchPageTrace(context.Background(),"https://example.com/a",c)
+ if err==nil||calls!=2||!got.MalformedLocation||got.LastResponseStatus!=302||got.LastResponseURL!="https://example.com/b"||len(got.Hops)!=2||got.Hops[1].To!=""||got.Hops[1].Followed||got.Status!=0{t.Fatalf("trace %+v calls %d err %v",got,calls,err)}
+ if codes:=got.RedirectCodes();!codes.Mixed||codes.Permanent!=1||codes.Temporary!=1{t.Fatalf("codes %+v",codes)}
+}
+func TestPageTraceTransportFailureAfterRedirect(t *testing.T){
+ calls:=0
+ c:=traceClient(map[string]struct{code int;location string}{"https://example.com/a":{301,"/missing"}},&calls)
+ got,err:=fetchPageTrace(context.Background(),"https://example.com/a",c)
+ if err==nil||calls!=2||got.LastResponseStatus!=301||got.LastResponseURL!="https://example.com/a"||got.FinalURL!=""||got.MalformedLocation||len(got.Hops)!=1||!got.Hops[0].Followed{t.Fatalf("trace %+v calls %d err %v",got,calls,err)}
+}

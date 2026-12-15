@@ -50,3 +50,25 @@ func TestManualRecrawlEndToEnd(t *testing.T){
  var resp struct{Result struct{IsError bool `json:"isError"`; Structured struct{Data observatory.SEOPage `json:"data"`} `json:"structuredContent"`} `json:"result"`}
  if e=json.Unmarshal([]byte(out.String()),&resp);e!=nil||resp.Result.IsError||len(resp.Result.Structured.Data.Issues)!=1||resp.Result.Structured.Data.Issues[0].Extended==nil||resp.Result.Structured.Data.Issues[0].Extended.H1!=v.H1{t.Fatalf("MCP %s %v",out.String(),e)}
 }
+
+func TestRedirectLoopSnapshotThroughRunner(t *testing.T){
+ db,e:=storage.Open(filepath.Join(t.TempDir(),"loop-e2e.db"));if e!=nil{t.Fatal(e)};defer db.Close()
+ ctx:=context.Background()
+ id,e:=db.CreateMonitor("Example","https://example.com",60,10,true);if e!=nil{t.Fatal(e)}
+ u:="https://example.com/a"
+ if e=db.ConfigureSitemap(id,true,"https://example.com/sitemap.xml");e!=nil{t.Fatal(e)}
+ if e=db.RecordSitemap(ctx,id,[]string{u},1);e!=nil{t.Fatal(e)}
+ if e=db.ConfigurePageAudit(id,true);e!=nil{t.Fatal(e)}
+ r:=New(db)
+ r.fetchTrace=func(context.Context,string,string)(sitemap.PageTrace,error){
+  return sitemap.PageTrace{Loop:true,LoopURL:u,LastResponseURL:u,LastResponseStatus:301,Hops:[]sitemap.RedirectHop{{From:u,To:u,Status:301}}},sitemap.ErrRedirectLoop
+ }
+ r.tick(ctx)
+ got,e:=db.PageRedirectsForURL(id,u);if e!=nil||got==nil||!got.Loop||got.Complete||got.LastResponseStatus!=301||got.Length.Observed!=1{t.Fatalf("loop %+v %v",got,e)}
+ if _,e=db.QueuePageAudit(ctx,id,u);e!=nil{t.Fatal(e)}
+ r.fetchTrace=func(context.Context,string,string)(sitemap.PageTrace,error){
+  return sitemap.PageTrace{Status:200,FinalURL:u,LastResponseURL:u,LastResponseStatus:200,Header:http.Header{"Content-Type":[]string{"text/html"}},Body:"<title>OK</title>"},nil
+ }
+ r.tick(ctx)
+ got,e=db.PageRedirectsForURL(id,u);if e!=nil||got==nil||got.Loop||!got.Complete||got.Length.Observed!=0{t.Fatalf("recovered %+v %v",got,e)}
+}
