@@ -76,6 +76,7 @@ type view struct {
 	PageIndexability *pageIndexabilityView
 	PageCanonicalDetails map[string]canonicalDetailView
 	PageRobotsRedirectDetails map[string]robotsRedirectDetail
+	PageConflictDetails map[string]conflictDetailView
 	PageAuditConfig storage.PageAuditConfig
 	PageExtendedKnown, PageExtendedMissing, PageExtendedUnknownChecked, PageUnchecked int
 	PageManual storage.PageAuditManualProgress

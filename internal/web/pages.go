@@ -62,7 +62,8 @@ func(s *Server) pageAuditDetail(w http.ResponseWriter,r *http.Request){
   v.PageIndexability=makePageIndexabilityView(storage.SummarizePotentialIndexability(observations),now)
   v.PageCanonicalDetails=makeCanonicalDetails(observations)
   v.PageRobotsRedirectDetails=make(map[string]robotsRedirectDetail,len(page.Results))
-  for _,result:=range page.Results{if row,ok:=observations[result.URL];ok{v.PageRobotsRedirectDetails[result.URL]=makeRobotsRedirectDetail(row)}}
+  v.PageConflictDetails=make(map[string]conflictDetailView,len(page.Results))
+  for _,result:=range page.Results{if row,ok:=observations[result.URL];ok{v.PageRobotsRedirectDetails[result.URL]=makeRobotsRedirectDetail(row);v.PageConflictDetails[result.URL]=makeConflictDetail(row)}}
  }
  v.PageBefore=page.Page-1
  v.PageAfter=page.Page+1
