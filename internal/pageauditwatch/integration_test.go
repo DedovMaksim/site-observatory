@@ -5,6 +5,7 @@ import (
  "encoding/json"
  "net/http"
  "net/http/httptest"
+ "net/url"
  "path/filepath"
  "strings"
  "testing"
@@ -71,4 +72,54 @@ func TestRedirectLoopSnapshotThroughRunner(t *testing.T){
  }
  r.tick(ctx)
  got,e=db.PageRedirectsForURL(id,u);if e!=nil||got==nil||got.Loop||!got.Complete||got.Length.Observed!=0{t.Fatalf("recovered %+v %v",got,e)}
+}
+
+func TestSEORegressionRecrawlAndRecovery(t *testing.T){
+ db,e:=storage.Open(filepath.Join(t.TempDir(),"seo-recovery.db"));if e!=nil{t.Fatal(e)};defer db.Close()
+ ctx:=context.Background()
+ id,e:=db.CreateMonitor("Example","https://example.com",60,10,true);if e!=nil{t.Fatal(e)}
+ u:="https://example.com/a"
+ if e=db.ConfigureSitemap(id,true,"https://example.com/sitemap.xml");e!=nil{t.Fatal(e)}
+ if e=db.RecordSitemap(ctx,id,[]string{u},1);e!=nil{t.Fatal(e)}
+ if e=db.ConfigurePageAudit(id,true);e!=nil{t.Fatal(e)}
+ if e=db.ConfigureRobots(id,true);e!=nil{t.Fatal(e)}
+ if e=db.RecordRobotsForSite(ctx,id,"https://example.com","User-agent: *\nAllow: /");e!=nil{t.Fatal(e)}
+ key,e:=db.CreateAPIKey("regression");if e!=nil{t.Fatal(e)}
+ apiHandler:=api.New(db)
+ read:=func(path string,dst any){
+  t.Helper()
+  req:=httptest.NewRequest("GET","/api/v1/monitors/1/"+path,nil);req.Header.Set("Authorization","Bearer "+key)
+  w:=httptest.NewRecorder();apiHandler.ServeHTTP(w,req)
+  if w.Code!=200{t.Fatalf("API %d: %s",w.Code,w.Body.String())}
+  if e:=json.Unmarshal(w.Body.Bytes(),dst);e!=nil{t.Fatal(e)}
+ }
+ check:=func(wantGoogle,wantYandex string,wantConflict bool){
+  t.Helper()
+  var page observatory.SEOPageDiagnostics
+  read("seo-page?url="+url.QueryEscape(u),&page)
+  if string(page.Potential.Googlebot.Status)!=wantGoogle||string(page.Potential.Yandex.Status)!=wantYandex{t.Fatalf("page %+v",page)}
+  var summary observatory.IndexabilitySummary
+  read("indexability",&summary)
+  if summary.Total!=1||summary.Checked!=1||summary.Unchecked!=0{t.Fatal(summary)}
+  var conflicts observatory.SEOConflictPage
+  read("seo-conflicts?code=sitemap_noindex",&conflicts)
+  if (conflicts.Total>0)!=wantConflict{t.Fatal(conflicts)}
+  if wantConflict&&summary.Googlebot.Noindex!=1{t.Fatal(summary)}
+  if !wantConflict&&wantGoogle=="indexable"&&(summary.Googlebot.Indexable!=1||summary.Yandex.Indexable!=1||len(page.Conflicts)!=0){t.Fatal(summary,page)}
+  var out strings.Builder
+  srv:=mcp.Server{Service:observatory.New(db)}
+  if e:=srv.Serve(strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_seo_page_diagnostics","arguments":{"monitor_id":1,"url":"https://example.com/a"}}}`+"\n"),&out);e!=nil{t.Fatal(e)}
+  var resp struct{Result struct{IsError bool `json:"isError"`; Structured struct{Data observatory.SEOPageDiagnostics `json:"data"`} `json:"structuredContent"`} `json:"result"`}
+  if e:=json.Unmarshal([]byte(out.String()),&resp);e!=nil||resp.Result.IsError||string(resp.Result.Structured.Data.Potential.Googlebot.Status)!=wantGoogle||string(resp.Result.Structured.Data.Potential.Yandex.Status)!=wantYandex{t.Fatalf("MCP %s %v",out.String(),e)}
+ }
+ r:=New(db)
+ body:=`<html><head><title>Example</title><link rel="canonical" href="https://example.com/a"><meta name="googlebot" content="noindex"></head><body><h1>Example</h1></body></html>`
+ r.fetchTrace=func(context.Context,string,string)(sitemap.PageTrace,error){return sitemap.PageTrace{Status:200,FinalURL:u,Header:http.Header{"Content-Type":[]string{"text/html"}},Body:body},nil}
+ r.tick(ctx)
+ check("noindex","indexable",true)
+ if _,e=db.QueuePageAudit(ctx,id,u);e!=nil{t.Fatal(e)}
+ body=`<html><head><title>Example</title><link rel="canonical" href="https://example.com/a"><meta name="robots" content="index, follow"></head><body><h1>Example</h1></body></html>`
+ r.tick(ctx)
+ check("indexable","indexable",false)
+ progress,e:=db.PageAuditManualProgress(id);if e!=nil||progress.Completed!=1||progress.Pending!=0{t.Fatal(progress,e)}
 }
