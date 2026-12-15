@@ -1,0 +1,36 @@
+{{define "seo-robots-redirect-detail.html"}}
+<section class="seo-canonical-detail">
+<h4>Диагностика Robots</h4>
+{{if .RobotsKnown}}
+{{if .ResponseDiffers}}<p class="muted">Meta Robots и X-Robots-Tag относятся к полученному ответу, а не обязательно к исходному URL.</p>{{end}}
+{{if .ResponseURL}}<p class="break-text">URL ответа: {{.ResponseURL}}</p>{{end}}
+{{else}}<p class="muted">Расширенные директивы Robots недоступны.</p>{{end}}
+{{if .RobotsReason}}<p class="muted">{{.RobotsReason}}</p>{{end}}
+{{if .RobotsCheckedAt}}<p class="muted">robots.txt проверен (UTC): {{.RobotsCheckedAt}}</p>{{end}}
+{{range .Bots}}
+<p><strong>{{.Name}}</strong></p>
+<dl>
+{{if $.RobotsKnown}}<dt>Meta Robots</dt><dd>{{.HTML}}</dd><dt>X-Robots-Tag</dt><dd>{{.HTTP}}</dd>
+<dt>Вне head</dt><dd>{{.Outside}}</dd><dt>Индексация</dt><dd>{{.Index}}</dd><dt>Переход по ссылкам</dt><dd>{{.Follow}}</dd>{{end}}
+<dt>Обход исходного URL</dt><dd>{{.Crawl}}</dd>
+{{if .Rule}}<dt>Совпавшее правило</dt><dd class="break-text">{{.Rule}}</dd>{{end}}
+</dl>
+{{if .Notes}}<ul>{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{else}}<p class="muted">Данные об обходе недоступны.</p>{{end}}
+<p class="muted">Разрешение обхода и директивы не подтверждают фактическую индексацию.</p>
+</section>
+<section class="seo-canonical-detail">
+<h4>Перенаправления</h4>
+{{with .Redirects}}
+<p>Обнаружено переходов: {{.Length.Observed}} · Разрешено политикой проверки: {{.Length.Followed}}</p>
+{{if .Loop}}<p class="down break-text">Обнаружен цикл: {{.LoopURL}}</p>{{end}}
+{{if .Length.Long}}<p>Длинная цепочка перенаправлений</p>{{end}}
+{{if .Length.LimitReached}}<p class="down">Достигнут предел перенаправлений</p>{{end}}
+{{if .MalformedLocation}}<p class="down">Некорректный заголовок Location</p>{{end}}
+{{if .Codes.Mixed}}<p>Смешанные постоянные и временные редиректы</p>{{end}}
+{{if .Codes.TerminalRedirect}}<p>Конечный ответ {{.Codes.TerminalStatus}} без дальнейшего перехода</p>{{end}}
+{{if .Hops}}<ol>{{range .Hops}}<li class="break-text"><strong>{{.Status}}</strong> {{.From}} → {{if .To}}{{.To}}{{else}}неизвестный адрес{{end}}{{if not .Followed}} (переход не разрешён){{end}}</li>{{end}}</ol>{{else if and .Complete (not .Codes.TerminalRedirect)}}<p>Перенаправления не обнаружены.</p>{{end}}
+{{if .Complete}}<p class="break-text">Конечный ответ: {{.FinalStatus}} · {{.FinalURL}}</p>{{else}}<p class="muted">Проверка не завершена успешно.</p>{{if .LastResponseStatus}}<p class="break-text">Последний полученный ответ: {{.LastResponseStatus}} · {{.LastResponseURL}}</p>{{end}}{{end}}
+{{else}}<p class="muted">История переходов недоступна до новой проверки.</p>{{end}}
+</section>
+{{end}}

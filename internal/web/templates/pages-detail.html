@@ -103,6 +103,7 @@
 {{if .Error}}<dt>Ошибка проверки</dt><dd class="down">{{.Error}}</dd>{{end}}
 </dl>
 {{template "seo-canonical-detail.html" (index $.PageCanonicalDetails .URL)}}
+{{template "seo-robots-redirect-detail.html" (index $.PageRobotsRedirectDetails .URL)}}
 </details>
 {{if $.PageManualAllowed}}<form method="post" action="/pages/{{$.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="scope" value="url"><input type="hidden" name="url" value="{{.URL}}"><input type="hidden" name="filter" value="{{$.PageFilter}}"><input type="hidden" name="q" value="{{$.PageSearch}}"><input type="hidden" name="page" value="{{$.PageAuditPage.Page}}"><button type="submit">Перепроверить URL</button></form>{{end}}
 </td>
