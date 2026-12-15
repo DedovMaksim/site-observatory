@@ -15,6 +15,7 @@ type PageConflictObservation struct {
  CheckedAt string
  Input pageaudit.ConflictInput
  Analysis pageaudit.ConflictAnalysis
+ Potential pageaudit.PotentialIndexability
 }
 
 type conflictObservationRow struct {
@@ -127,7 +128,7 @@ func(d *DB) PageConflictObservations(ctx context.Context,id int64,now time.Time)
     in.Target=target
    }
   }
-  out[raw]=PageConflictObservation{CheckedAt:row.checkedAt,Input:in,Analysis:pageaudit.AnalyzeConflicts(in)}
+  out[raw]=PageConflictObservation{CheckedAt:row.checkedAt,Input:in,Analysis:pageaudit.AnalyzeConflicts(in),Potential:pageaudit.AnalyzePotentialIndexability(in)}
  }
  return out,nil
 }
