@@ -30,3 +30,8 @@ func TestMetaRobotsAbsent(t *testing.T){
  got:=ParseSEO("<title>Example</title>",nil).MetaRobots
  if got!=(MetaRobotsResult{}){t.Fatalf("unexpected %+v",got)}
 }
+
+func TestMetaRobotsExactTokens(t *testing.T){
+ got:=ParseSEO("<meta name='robots' content='x-noindex, noindexing, follow'><meta name='googlebot' content='max-snippet: noindex, index'>",nil).MetaRobots
+ if got.All.Noindex||!got.All.Follow||got.Googlebot.Noindex||!got.Googlebot.Index{t.Fatalf("unexpected %+v",got)}
+}

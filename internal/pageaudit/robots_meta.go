@@ -42,15 +42,6 @@ func (m *MetaRobotsResult) add(name,content string,inHead bool){
     continue
    }
   }
-  for _,token:=range strings.Fields(part){
-   switch token{
-   case "index":rules.Index=true
-   case "noindex":rules.Noindex=true
-   case "follow":rules.Follow=true
-   case "nofollow":rules.Nofollow=true
-   case "none":rules.Noindex=true;rules.Nofollow=true
-   case "all":rules.Index=true;rules.Follow=true
-   }
-  }
+  rules.addTokens(part)
  }
 }

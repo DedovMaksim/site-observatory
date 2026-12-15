@@ -19,3 +19,15 @@ func TestHeaderRobotsDateAndAbsent(t *testing.T){
  if !got.Incomplete||got.All.Noindex||!got.Yandex.Noindex{t.Fatalf("unexpected %+v",got)}
  if got:=ParseHeaderRobots(nil);got.Present||got.Incomplete{t.Fatalf("unexpected %+v",got)}
 }
+
+func TestHeaderRobotsScopedParametersAndExactTokens(t *testing.T){
+ got:=ParseHeaderRobots(http.Header{"X-Robots-Tag":[]string{
+  "googlebot: max-snippet: 20, noindex",
+  "yandex: max-video-preview: noindex, follow",
+  "googlebot-image: none",
+  "x-noindex, noindexing",
+ }})
+ if got.Incomplete||got.All.Noindex||!got.Googlebot.Noindex||got.Googlebot.Nofollow||got.Yandex.Noindex||!got.Yandex.Follow{t.Fatalf("unexpected %+v",got)}
+ got=ParseHeaderRobots(http.Header{"X-Robots-Tag":[]string{"googlebot: unavailable_after : Wed, 03 Dec 2026 12:00:00 GMT, noindex","yandex: noindex"}})
+ if !got.Incomplete||got.Googlebot.Noindex||!got.Yandex.Noindex{t.Fatalf("unexpected %+v",got)}
+}

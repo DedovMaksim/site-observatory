@@ -39,7 +39,18 @@ func ParseHeaderRobots(header http.Header) HeaderRobots {
      if !validRobotsAgent(name){out.Incomplete=true;scope="";continue}
      scope=name
      part=strings.TrimSpace(value)
-     if strings.HasPrefix(part,"unavailable_after:"){out.Incomplete=true;break}
+     if param,_,hasParam:=strings.Cut(part,":");hasParam{
+      switch strings.TrimSpace(param){
+      case "unavailable_after":
+       out.Incomplete=true
+      case "max-snippet","max-image-preview","max-video-preview":
+       continue
+      default:
+       out.Incomplete=true
+       continue
+      }
+      break
+     }
     }
     if name=="unavailable_after"{break}
    }
@@ -50,16 +61,7 @@ func ParseHeaderRobots(header http.Header) HeaderRobots {
    case "yandex","yandexbot":rules=&out.Yandex
    default:continue
    }
-   for _,token:=range strings.Fields(part){
-    switch token{
-    case "index":rules.Index=true
-    case "noindex":rules.Noindex=true
-    case "follow":rules.Follow=true
-    case "nofollow":rules.Nofollow=true
-    case "none":rules.Noindex=true;rules.Nofollow=true
-    case "all":rules.Index=true;rules.Follow=true
-    }
-   }
+   rules.addTokens(part)
   }
  }
  return out
@@ -76,4 +78,18 @@ func validRobotsAgent(s string)bool{
 
 func (r RobotsRules) Merge(other RobotsRules)RobotsRules{
  return RobotsRules{Index:r.Index||other.Index,Noindex:r.Noindex||other.Noindex,Follow:r.Follow||other.Follow,Nofollow:r.Nofollow||other.Nofollow}
+}
+
+ // addTokens is shared by HTML and HTTP so exact directive matching stays consistent.
+func (r *RobotsRules) addTokens(part string){
+ for _,token:=range strings.Fields(part){
+  switch token{
+  case "index":r.Index=true
+  case "noindex":r.Noindex=true
+  case "follow":r.Follow=true
+  case "nofollow":r.Nofollow=true
+  case "none":r.Noindex=true;r.Nofollow=true
+  case "all":r.Index=true;r.Follow=true
+  }
+ }
 }
