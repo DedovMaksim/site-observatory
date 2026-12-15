@@ -16,7 +16,7 @@ func TestConflictDetailRendering(t *testing.T){
  row:=storage.PageConflictObservation{Analysis:pageaudit.ConflictAnalysis{Findings:findings,Severity:pageaudit.SummarizeConflictSeverity(findings),Incomplete:true},Potential:pageaudit.PotentialIndexability{Googlebot:pageaudit.PotentialIndexDecision{Status:pageaudit.PotentialNoindex,Reasons:[]string{"noindex_http"}},Yandex:pageaudit.PotentialIndexDecision{Status:pageaudit.PotentialIndexable}}}
  v:=makeConflictDetail(row);html:=render(v)
  if v.HighestClass!="flag-danger"||v.Findings[0].Severity!="Критический"{t.Fatal(v)}
- for _,want:=range []string{"URL из sitemap содержит noindex","Конфликт follow / nofollow","Googlebot","Yandex","Noindex в HTTP","Потенциально индексируемая","Диагностика неполная"}{if !strings.Contains(html,want){t.Fatalf("missing %q: %s",want,html)}}
+ for _,want:=range []string{"URL из sitemap содержит noindex","Конфликт follow / nofollow","Googlebot","Yandex","Noindex в HTTP","Потенциально индексируемая","Диагностика неполная","приоритет технической проверки"}{if !strings.Contains(html,want){t.Fatalf("missing %q: %s",want,html)}}
  if !strings.Contains(render(conflictDetailView{Known:true,Incomplete:true}),"но диагностика неполная"){t.Fatal("incomplete fallback")}
  if !strings.Contains(render(conflictDetailView{}),"Диагностика конфликтов недоступна"){t.Fatal("unavailable fallback")}
 }

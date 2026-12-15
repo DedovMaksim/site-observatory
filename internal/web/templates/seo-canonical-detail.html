@@ -1,12 +1,13 @@
 {{define "seo-canonical-detail.html"}}
 <section class="seo-canonical-detail">
 <h4>Диагностика Canonical</h4>
+<p class="muted">Canonical указывает предпочтительный URL, но не гарантирует выбор поисковой системой.</p>
 {{if .Known}}
 <p><strong>{{.Status}}</strong></p>
 {{if .ResponseDiffers}}<p class="muted">Декларация получена из ответа после перенаправления или принадлежность исходному URL не подтверждена.</p>{{end}}
 {{if .ResponseURL}}<p class="break-text">URL ответа: {{.ResponseURL}}</p>{{end}}
 {{if .Target}}<p class="break-text">Целевой URL: {{.Target}}</p>{{end}}
-<p class="muted">HTML: {{.HTMLCount}} · HTTP Link: {{.HeaderCount}} · Вне head: {{.OutsideHead}}</p>
+<p class="muted">В HTML: {{.HTMLCount}} · В заголовке HTTP Link: {{.HeaderCount}} · Вне элемента head: {{.OutsideHead}}</p>
 {{if .Notes}}<ul>{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .TargetDetails}}<p><strong>Сохранённые данные о цели</strong></p><ul>{{range .TargetDetails}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .CheckedAt}}<p class="muted">Проверено (UTC): {{.CheckedAt}}</p>{{end}}

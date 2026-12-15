@@ -61,7 +61,7 @@
 <label>Поиск URL или Title
 <input type="search" name="q" value="{{.PageSearch}}" placeholder="Адрес или часть заголовка" maxlength="200">
 </label>
-<label>Фильтр
+<label>Базовые SEO-проверки
 <select name="filter">
 <option value="all" {{if eq .PageFilter "all"}}selected{{end}}>Все проверенные</option>
 <option value="http" {{if eq .PageFilter "http"}}selected{{end}}>HTTP-ошибки</option>
@@ -109,6 +109,7 @@
 <button type="submit">Применить</button>
 <a class="page-audit-reset" href="/pages/{{.Monitor.ID}}">Сбросить</a>
 </form>
+<details class="seo-metric-help"><summary>Как работают фильтры?</summary><small>Таблица содержит только проверенные URL. Базовые проверки используют ранее сохранённые метаданные, а фильтры индексируемости и конфликтов — расширенную диагностику. При выборе робота учитываются также общие конфликты. Неизвестный статус означает недостаток подтверждённых данных, а не отсутствие проблем.</small></details>
 <div class="tablewrap seo-table-scroll" tabindex="0" role="region" aria-label="Результаты SEO-проверки"><table class="page-audit-table">
 <thead><tr><th>Страница</th><th>HTTP</th><th>SEO</th><th>Проверено (UTC)</th></tr></thead><tbody>
 {{range .PageAuditPage.Results}}
@@ -120,7 +121,7 @@
 <dl>
 <dt>Title</dt><dd>{{if .Title}}{{.Title}}{{else}}—{{end}}</dd>
 <dt>Canonical (исходные данные)</dt><dd class="break-text">{{if .Canonical}}{{.Canonical}}{{else}}—{{end}}</dd>
-<dt>Meta / X-Robots-Tag</dt><dd class="break-text">{{if .Robots}}{{.Robots}}{{else}}Не задано (само по себе не ошибка){{end}}</dd>
+<dt>Meta Robots / X-Robots-Tag (исходные данные)</dt><dd class="break-text">{{if .Robots}}{{.Robots}}{{else}}Не задано (само по себе не ошибка){{end}}</dd>
 {{if .ExtendedKnown}}
 <dt>Description</dt><dd class="break-text">{{if .Description}}{{.Description}}{{else}}—{{end}} ({{.DescriptionLength}} символов; тегов: {{.DescriptionCount}})</dd>
 <dt>Первый H1</dt><dd class="break-text">{{if .H1}}{{.H1}}{{else}}—{{end}}</dd>

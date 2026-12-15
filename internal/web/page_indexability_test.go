@@ -23,7 +23,7 @@ func TestIndexabilitySummaryRendering(t *testing.T){
   Googlebot:storage.PotentialIndexCounts{Indexable:6,Noindex:2,Unknown:2,Incomplete:2},
   Yandex:storage.PotentialIndexCounts{Indexable:4,CrawlBlocked:4,Unknown:2,Incomplete:2}},now)
  html:=render(v)
- for _,want:=range []string{"Googlebot","Yandex","60.0%","40.0%","6 из 10","4 из 10","2026-12-15 07:00:00 UTC","Ещё не проверено: 2","Неполная диагностика","не количество страниц в поисковом индексе"}{
+ for _,want:=range []string{"Googlebot","Yandex","60.0%","40.0%","6 из 10","4 из 10","2026-12-15 07:00:00 UTC","Ещё не проверено: 2","Неполная диагностика","не количество страниц в поисковом индексе","Таблица ниже содержит только проверенные URL"}{
   if !strings.Contains(html,want){t.Fatalf("missing %q: %s",want,html)}
  }
  if !strings.Contains(render(makePageIndexabilityView(storage.PotentialIndexSummary{},now)),"нет URL для оценки"){t.Fatal("empty sitemap")}

@@ -1,6 +1,7 @@
 {{define "seo-conflict-detail.html"}}
 <section class="seo-canonical-detail">
 <h4>Конфликты директив</h4>
+<p class="muted">Уровень серьёзности показывает приоритет технической проверки, а не влияние на позиции в поиске.</p>
 {{if .Known}}
 {{if .Findings}}
 <ul>{{range .Findings}}<li><span class="page-audit-flag {{.Class}}">{{.Severity}}</span> <strong>{{.Label}}</strong> · {{.Scope}}{{if .RelatedURL}}<p class="break-text muted">Связанный URL: {{.RelatedURL}}</p>{{end}}</li>{{end}}</ul>
