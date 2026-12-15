@@ -91,7 +91,7 @@
 <details class="page-audit-details"><summary>Подробнее</summary>
 <dl>
 <dt>Title</dt><dd>{{if .Title}}{{.Title}}{{else}}—{{end}}</dd>
-<dt>Canonical</dt><dd class="break-text">{{if .Canonical}}{{.Canonical}}{{else}}—{{end}}</dd>
+<dt>Canonical (исходные данные)</dt><dd class="break-text">{{if .Canonical}}{{.Canonical}}{{else}}—{{end}}</dd>
 <dt>Meta / X-Robots-Tag</dt><dd class="break-text">{{if .Robots}}{{.Robots}}{{else}}Не задано (само по себе не ошибка){{end}}</dd>
 {{if .ExtendedKnown}}
 <dt>Description</dt><dd class="break-text">{{if .Description}}{{.Description}}{{else}}—{{end}} ({{.DescriptionLength}} символов; тегов: {{.DescriptionCount}})</dd>
@@ -102,6 +102,7 @@
 {{else}}<dt>Расширенные SEO-данные</dt><dd>Недоступны до успешной проверки HTML</dd>{{end}}
 {{if .Error}}<dt>Ошибка проверки</dt><dd class="down">{{.Error}}</dd>{{end}}
 </dl>
+{{template "seo-canonical-detail.html" (index $.PageCanonicalDetails .URL)}}
 </details>
 {{if $.PageManualAllowed}}<form method="post" action="/pages/{{$.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="scope" value="url"><input type="hidden" name="url" value="{{.URL}}"><input type="hidden" name="filter" value="{{$.PageFilter}}"><input type="hidden" name="q" value="{{$.PageSearch}}"><input type="hidden" name="page" value="{{$.PageAuditPage.Page}}"><button type="submit">Перепроверить URL</button></form>{{end}}
 </td>

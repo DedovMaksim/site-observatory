@@ -74,6 +74,7 @@ type view struct {
 	PageAuditPage storage.PageAuditPage
 	PageAuditIssues storage.PageAuditIssueCounts
 	PageIndexability *pageIndexabilityView
+	PageCanonicalDetails map[string]canonicalDetailView
 	PageAuditConfig storage.PageAuditConfig
 	PageExtendedKnown, PageExtendedMissing, PageExtendedUnknownChecked, PageUnchecked int
 	PageManual storage.PageAuditManualProgress

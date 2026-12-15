@@ -58,7 +58,10 @@ func(s *Server) pageAuditDetail(w http.ResponseWriter,r *http.Request){
  v.PageExtendedKnown,v.PageExtendedMissing,v.PageExtendedUnknownChecked,v.PageUnchecked=pageCoverage(config.Total,config.Checked,issues.ExtendedKnown)
  now:=time.Now().UTC()
  observations,indexErr:=s.DB.PageConflictObservations(r.Context(),id,now)
- if indexErr==nil{v.PageIndexability=makePageIndexabilityView(storage.SummarizePotentialIndexability(observations),now)}
+ if indexErr==nil{
+  v.PageIndexability=makePageIndexabilityView(storage.SummarizePotentialIndexability(observations),now)
+  v.PageCanonicalDetails=makeCanonicalDetails(observations)
+ }
  v.PageBefore=page.Page-1
  v.PageAfter=page.Page+1
  s.render(w,r,"pages-detail.html",v)

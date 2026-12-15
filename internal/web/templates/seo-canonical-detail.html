@@ -1,0 +1,15 @@
+{{define "seo-canonical-detail.html"}}
+<section class="seo-canonical-detail">
+<h4>Диагностика Canonical</h4>
+{{if .Known}}
+<p><strong>{{.Status}}</strong></p>
+{{if .ResponseDiffers}}<p class="muted">Декларация получена из ответа после перенаправления или принадлежность исходному URL не подтверждена.</p>{{end}}
+{{if .ResponseURL}}<p class="break-text">URL ответа: {{.ResponseURL}}</p>{{end}}
+{{if .Target}}<p class="break-text">Целевой URL: {{.Target}}</p>{{end}}
+<p class="muted">HTML: {{.HTMLCount}} · HTTP Link: {{.HeaderCount}} · Вне head: {{.OutsideHead}}</p>
+{{if .Notes}}<ul>{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .TargetDetails}}<p><strong>Сохранённые данные о цели</strong></p><ul>{{range .TargetDetails}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .CheckedAt}}<p class="muted">Проверено (UTC): {{.CheckedAt}}</p>{{end}}
+{{else}}<p class="muted">Расширенная диагностика Canonical недоступна. Требуется новая успешная проверка.</p>{{end}}
+</section>
+{{end}}
