@@ -76,7 +76,8 @@ func(d *DB) PageConflictObservations(ctx context.Context,id int64,now time.Time)
     in.ResponseKnown=true
     in.ResponseURL=x.FinalURL
    }
-  }else if in.ResponseKnown{
+  }
+  if in.ResponseKnown{
    // A previous successful audit can establish a changed final URL, but
    // identical final URLs without a trace do not prove zero redirects.
    a,e1:=pageaudit.NormalizePageURL(in.URL)
@@ -121,7 +122,7 @@ func(d *DB) PageConflictObservations(ctx context.Context,id int64,now time.Time)
      target.RedirectLoop=t.RedirectLoop
      target.RedirectLimit=t.RedirectLimit
      final,e:=pageaudit.NormalizePageURL(t.ResponseURL)
-     if t.ResponseKnown&&e==nil&&final.URL==u.URL&&!t.Redirected{
+     if t.ResponseKnown&&e==nil&&final.URL==u.URL&&!t.FetchFailed&&!t.Redirected&&!t.RedirectLoop&&!t.RedirectLimit&&!t.RedirectMalformed&&t.HTTPStatus>=200&&t.HTTPStatus<300&&t.HTTPStatus!=204&&t.HTTPStatus!=205&&t.HTTPStatus!=206{
       target.Robots=t.Robots
      }
     }

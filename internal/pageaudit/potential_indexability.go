@@ -48,6 +48,8 @@ func potentialDecision(in ConflictInput,crawl CrawlSignal,rules *RobotsScopeDiag
  source,se:=NormalizePageURL(in.URL)
  final,fe:=NormalizePageURL(in.ResponseURL)
  same:=se==nil&&fe==nil&&source.URL==final.URL
+ changedFinal:=in.ResponseKnown&&se==nil&&fe==nil&&!same
+ redirectObserved:=in.RedirectKnown&&in.Redirected||changedFinal
  own:=in.ResponseKnown&&same&&!in.FetchFailed&&!in.Redirected&&!in.RedirectLoop&&!in.RedirectLimit&&!in.RedirectMalformed&&in.HTTPStatus>=200&&in.HTTPStatus<300&&in.HTTPStatus!=204&&in.HTTPStatus!=205&&in.HTTPStatus!=206
  crawlKnown:=!crawl.Incomplete&&(crawl.Status=="allowed"||crawl.Status=="blocked")
  blocked:=crawlKnown&&crawl.Status=="blocked"
@@ -71,7 +73,7 @@ func potentialDecision(in ConflictInput,crawl CrawlSignal,rules *RobotsScopeDiag
  if in.RedirectKnown&&in.RedirectMalformed{add("redirect_malformed_location")}
  if in.RedirectKnown&&in.RedirectLoop{add("redirect_loop")}
  if in.RedirectKnown&&in.RedirectLimit{add("redirect_limit")}
- if in.RedirectKnown&&in.Redirected{add("redirect_observed")}
+ if redirectObserved{add("redirect_observed")}
  if in.ResponseKnown&&in.HTTPStatus>=400&&in.HTTPStatus<=599{add("http_error")}
  if blocked{add("crawl_blocked")}
  if noindex{
@@ -93,6 +95,8 @@ func potentialDecision(in ConflictInput,crawl CrawlSignal,rules *RobotsScopeDiag
  if in.ResponseKnown&&(in.HTTPStatus==204||in.HTTPStatus==205||in.HTTPStatus==206){add("response_without_full_content")}
  if other{add("canonical_other")}
  if !own{add("direct_response_unknown")}
+ if in.ResponseKnown&&se!=nil{add("source_url_invalid")}
+ if in.ResponseKnown&&fe!=nil{add("response_url_invalid")}
  if !in.RedirectKnown{add("redirect_unknown")}
  if !crawlKnown{add("crawl_unknown")}
  if !robotsKnown{add("robots_unknown")}
@@ -102,7 +106,7 @@ func potentialDecision(in ConflictInput,crawl CrawlSignal,rules *RobotsScopeDiag
   d.Status=PotentialUnavailable
  case in.ResponseKnown&&(in.HTTPStatus>=400&&in.HTTPStatus<=599||in.HTTPStatus==204||in.HTTPStatus==205):
   d.Status=PotentialUnavailable
- case in.RedirectKnown&&(in.Redirected||in.RedirectLimit):
+ case redirectObserved||in.RedirectKnown&&in.RedirectLimit:
   d.Status=PotentialRedirect
  case blocked:
   d.Status=PotentialCrawlBlocked

@@ -78,7 +78,7 @@ func AnalyzeConflicts(in ConflictInput) ConflictAnalysis {
  c:=conflictContext{input:in,result:ConflictAnalysis{Findings:[]Conflict{}}}
  source,se:=NormalizePageURL(in.URL)
  response,re:=NormalizePageURL(in.ResponseURL)
- c.ownResponse=in.ResponseKnown&&in.HTTPStatus>=200&&in.HTTPStatus<300&&se==nil&&re==nil&&source.URL==response.URL
+ c.ownResponse=in.ResponseKnown&&!in.FetchFailed&&!in.Redirected&&!in.RedirectLoop&&!in.RedirectLimit&&!in.RedirectMalformed&&in.HTTPStatus>=200&&in.HTTPStatus<300&&in.HTTPStatus!=204&&in.HTTPStatus!=205&&in.HTTPStatus!=206&&se==nil&&re==nil&&source.URL==response.URL
  c.result.Incomplete=!c.ownResponse||in.Canonical==nil||in.Robots==nil||!in.RedirectKnown
  if in.Canonical!=nil&&in.Canonical.Incomplete{c.result.Incomplete=true}
  if in.Robots!=nil&&in.Robots.Incomplete{c.result.Incomplete=true}
