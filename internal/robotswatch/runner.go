@@ -27,7 +27,7 @@ func (r *Runner) tick(ctx context.Context){
   if ctx.Err()!=nil{return}
   if scanErr!=nil{
    if err=r.DB.RecordRobotsError(ctx,s.MonitorID,scanErr);err!=nil{log.Printf("robots failure save: %v",err)}
-  }else if err=r.DB.RecordRobots(ctx,s.MonitorID,body);err!=nil{
+  }else if err=r.DB.RecordRobotsForSite(ctx,s.MonitorID,s.SiteURL,body);err!=nil{
    log.Printf("robots snapshot save: %v",err)
   }
  }
