@@ -187,7 +187,9 @@ Invalid input returns HTTP 400, invalid or missing Bearer authentication returns
 
 Site Observatory provides a separate **read-only MCP server** for locally trusted AI tools. It does not expose a remote MCP port.
 
-Build a Windows executable from the repository root:
+Download the matching `site-observatory-mcp-<os>-<arch>` artifact from a successful GitHub Actions run (Windows AMD64, Linux AMD64 or Linux ARM64). Each archive contains the executable and SHA256SUMS. Verify the checksum after extraction with `sha256sum -c SHA256SUMS` in Git Bash or Linux. On Windows, rename the verified executable to `site-observatory-mcp.exe` if using the example configuration below; on Linux, set executable permissions with chmod +x after extraction. CI cross-builds do not replace runtime smoke tests.
+
+Alternatively, build a Windows executable from the repository root:
 
 ```bash
 mkdir -p bin
