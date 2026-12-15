@@ -34,7 +34,7 @@
 </div>
 <p class="muted seo-coverage-note">Расширенные показатели — только для успешно проверенного HTML. Категории отражают приоритет проверки, а не влияние на позиции.</p>
 <div class="page-alert-health">
-<strong>Telegram-предупреждения:</strong> <span class="muted">Ожидают повторной проверки:</span> <strong>{{.PageAlertPending}}</strong> · <span class="muted">Активные подтверждённые:</span> <strong class="{{if gt .PageAlertActive 0}}down{{else}}up{{end}}">{{.PageAlertActive}}</strong>
+<strong>Telegram-предупреждения:</strong> <span class="muted">Ожидают повторной проверки:</span> <strong>{{.PageAlertPending}}</strong> · <span class="muted">Активные подтверждённые:</span> <strong class="{{if gt .PageAlertActive 0}}seo-nonzero{{else}}up{{end}}">{{.PageAlertActive}}</strong>
 <p class="muted">Новые HTTP-ошибки, noindex и исчезновение Title подтверждаются повторной проверкой примерно через 2 минуты. Временные сбои не вызывают уведомления. Изменение обычного Title и Canonical записывается в историю без тревоги.</p>
 </div>
 <p class="muted">Нажмите на карточку, чтобы открыть список страниц. Счётчики относятся только к проверенным URL; ноль не означает, что весь сайт проверен.</p>
