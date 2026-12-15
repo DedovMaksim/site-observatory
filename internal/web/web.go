@@ -83,6 +83,8 @@ type view struct {
 	PageManualAllowed bool
 	PageManualDone int
 	PageFilter,PageSearch string
+	PageDiagnosticFilter pageDiagnosticFilter
+	PagePreviousURL,PageNextURL,PageRefreshURL string
 	PageBefore,PageAfter int
 	PageAlertPending,PageAlertActive int
  HostingAccounts []storage.HostingAccount

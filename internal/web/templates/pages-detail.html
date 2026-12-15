@@ -42,8 +42,8 @@
 
 {{template "seo-indexability.html" .PageIndexability}}
 <div class="card seo-manual-card">
-<div class="cardhead"><h2>Ручной переобход</h2><a href="/pages/{{.Monitor.ID}}?filter={{.PageFilter}}&q={{.PageSearch}}&page={{.PageAuditPage.Page}}">Обновить прогресс</a></div>
-<form data-progress-recrawl-form {{if not .PageManualAllowed}}hidden{{end}} method="post" action="/pages/{{.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="scope" value="site"><input type="hidden" name="filter" value="{{.PageFilter}}"><input type="hidden" name="q" value="{{.PageSearch}}"><input type="hidden" name="page" value="{{.PageAuditPage.Page}}"><button data-progress-recrawl type="submit" {{if and .PageManual.FullSite (gt .PageManual.Pending 0)}}disabled{{end}}>Переобойти сайт</button></form><p data-progress-unavailable class="muted" {{if .PageManualAllowed}}hidden{{end}}>Для запуска включите мониторинг сайта, sitemap и страниц.</p>
+<div class="cardhead"><h2>Ручной переобход</h2><a href="{{.PageRefreshURL}}">Обновить прогресс</a></div>
+<form data-progress-recrawl-form {{if not .PageManualAllowed}}hidden{{end}} method="post" action="/pages/{{.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="scope" value="site"><input type="hidden" name="filter" value="{{.PageFilter}}"><input type="hidden" name="bot" value="{{.PageDiagnosticFilter.Bot}}"><input type="hidden" name="indexability" value="{{.PageDiagnosticFilter.Status}}"><input type="hidden" name="severity" value="{{.PageDiagnosticFilter.Severity}}"><input type="hidden" name="q" value="{{.PageSearch}}"><input type="hidden" name="page" value="{{.PageAuditPage.Page}}"><button data-progress-recrawl type="submit" {{if and .PageManual.FullSite (gt .PageManual.Pending 0)}}disabled{{end}}>Переобойти сайт</button></form><p data-progress-unavailable class="muted" {{if .PageManualAllowed}}hidden{{end}}>Для запуска включите мониторинг сайта, sitemap и страниц.</p>
 <div data-manual-progress {{if not .PageManual.StartedAt}}hidden{{end}}>
 {{with .PageManual}}
 <p data-manual-state>{{if .Paused}}Приостановлен{{else if gt .Pending 0}}Выполняется{{else}}Завершён{{end}} · Начало (UTC): {{.StartedAt}}{{if .FinishedAt}} · Завершение: {{.FinishedAt}}{{end}}</p>
@@ -78,6 +78,34 @@
 <option value="extended-unknown" {{if eq .PageFilter "extended-unknown"}}selected{{end}}>Расширенные данные недоступны</option>
 </select>
 </label>
+<label>Поисковый робот
+<select name="bot">
+<option value="" {{if eq .PageDiagnosticFilter.Bot ""}}selected{{end}}>Все (любой)</option>
+<option value="googlebot" {{if eq .PageDiagnosticFilter.Bot "googlebot"}}selected{{end}}>Googlebot</option>
+<option value="yandex" {{if eq .PageDiagnosticFilter.Bot "yandex"}}selected{{end}}>Yandex</option>
+<option value="all" {{if eq .PageDiagnosticFilter.Bot "all"}}selected{{end}}>Общие директивы</option>
+</select></label>
+<label>Потенциальная индексируемость
+<select name="indexability">
+<option value="">Все статусы</option>
+<option value="indexable" {{if eq .PageDiagnosticFilter.Status "indexable"}}selected{{end}}>Потенциально индексируемые</option>
+<option value="noindex" {{if eq .PageDiagnosticFilter.Status "noindex"}}selected{{end}}>Noindex</option>
+<option value="crawl_blocked" {{if eq .PageDiagnosticFilter.Status "crawl_blocked"}}selected{{end}}>Обход запрещён</option>
+<option value="noncanonical" {{if eq .PageDiagnosticFilter.Status "noncanonical"}}selected{{end}}>Другой Canonical</option>
+<option value="redirect" {{if eq .PageDiagnosticFilter.Status "redirect"}}selected{{end}}>Перенаправление</option>
+<option value="unavailable" {{if eq .PageDiagnosticFilter.Status "unavailable"}}selected{{end}}>Недоступные</option>
+<option value="unknown" {{if eq .PageDiagnosticFilter.Status "unknown"}}selected{{end}}>Неизвестно</option>
+<option value="incomplete" {{if eq .PageDiagnosticFilter.Status "incomplete"}}selected{{end}}>Неполная диагностика</option>
+</select></label>
+<label>Серьёзность конфликтов
+<select name="severity">
+<option value="">Все уровни</option>
+<option value="critical" {{if eq .PageDiagnosticFilter.Severity "critical"}}selected{{end}}>Критические</option>
+<option value="warning" {{if eq .PageDiagnosticFilter.Severity "warning"}}selected{{end}}>Предупреждения</option>
+<option value="info" {{if eq .PageDiagnosticFilter.Severity "info"}}selected{{end}}>Информационные</option>
+<option value="unknown" {{if eq .PageDiagnosticFilter.Severity "unknown"}}selected{{end}}>Неизвестный уровень</option>
+<option value="any" {{if eq .PageDiagnosticFilter.Severity "any"}}selected{{end}}>Есть конфликт</option>
+</select></label>
 <button type="submit">Применить</button>
 <a class="page-audit-reset" href="/pages/{{.Monitor.ID}}">Сбросить</a>
 </form>
@@ -106,7 +134,7 @@
 {{template "seo-robots-redirect-detail.html" (index $.PageRobotsRedirectDetails .URL)}}
 {{template "seo-conflict-detail.html" (index $.PageConflictDetails .URL)}}
 </details>
-{{if $.PageManualAllowed}}<form method="post" action="/pages/{{$.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="scope" value="url"><input type="hidden" name="url" value="{{.URL}}"><input type="hidden" name="filter" value="{{$.PageFilter}}"><input type="hidden" name="q" value="{{$.PageSearch}}"><input type="hidden" name="page" value="{{$.PageAuditPage.Page}}"><button type="submit">Перепроверить URL</button></form>{{end}}
+{{if $.PageManualAllowed}}<form method="post" action="/pages/{{$.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="scope" value="url"><input type="hidden" name="url" value="{{.URL}}"><input type="hidden" name="filter" value="{{$.PageFilter}}"><input type="hidden" name="bot" value="{{$.PageDiagnosticFilter.Bot}}"><input type="hidden" name="indexability" value="{{$.PageDiagnosticFilter.Status}}"><input type="hidden" name="severity" value="{{$.PageDiagnosticFilter.Severity}}"><input type="hidden" name="q" value="{{$.PageSearch}}"><input type="hidden" name="page" value="{{$.PageAuditPage.Page}}"><button type="submit">Перепроверить URL</button></form>{{end}}
 </td>
 <td>{{if .HTTPProblem}}<span class="down">{{.Status}}</span>{{else}}<span class="up">{{.Status}}</span>{{end}}</td>
 <td><div class="page-audit-flags">
@@ -132,8 +160,8 @@
 <div class="page-audit-pagination">
 <span class="muted">Страница {{.PageAuditPage.Page}} · Всего результатов: {{.PageAuditPage.Total}}</span>
 <div class="page-audit-pagination-links">
-{{if .PageAuditPage.HasPrevious}}<a href="/pages/{{.Monitor.ID}}?filter={{.PageFilter}}&q={{.PageSearch}}&page={{.PageBefore}}">← Назад</a>{{end}}
-{{if .PageAuditPage.HasNext}}<a href="/pages/{{.Monitor.ID}}?filter={{.PageFilter}}&q={{.PageSearch}}&page={{.PageAfter}}">Далее →</a>{{end}}
+{{if .PageAuditPage.HasPrevious}}<a href="{{.PagePreviousURL}}#page-audit-results">← Назад</a>{{end}}
+{{if .PageAuditPage.HasNext}}<a href="{{.PageNextURL}}#page-audit-results">Далее →</a>{{end}}
 </div>
 </div>
 </div>

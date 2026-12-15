@@ -337,12 +337,23 @@ func auditFilterSQL(filter PageAuditFilter)(string,[]any){
  return where,args
 }
 func (d *DB) PageAuditFiltered(filter PageAuditFilter)(PageAuditPage,error){
+ return d.pageAuditFiltered(filter,nil)
+}
+
+// PageAuditFilteredURLs intersects the existing SQL filters with a set of derived
+// diagnostic matches before pagination. A non-nil empty set matches no rows.
+func(d *DB) PageAuditFilteredURLs(filter PageAuditFilter,urls map[string]bool)(PageAuditPage,error){
+ if urls==nil{urls=map[string]bool{}}
+ return d.pageAuditFiltered(filter,urls)
+}
+func (d *DB) pageAuditFiltered(filter PageAuditFilter,urls map[string]bool)(PageAuditPage,error){
  if !PageAuditFilterValid(filter.Status){return PageAuditPage{},errors.New("invalid audit filter")}
  if filter.Page<1{filter.Page=1}
  if filter.PageSize<1||filter.PageSize>100{filter.PageSize=25}
  if len(filter.Search)>200{return PageAuditPage{},errors.New("search query too long")}
  where,args:=auditFilterSQL(filter)
  from:=` FROM page_audit_results p JOIN sitemap_urls s ON s.monitor_id=p.monitor_id AND s.url=p.url`
+ if urls!=nil{return d.pageAuditIntersect(filter,urls,from,where,args)}
  var count int
  if err:=d.QueryRow(`SELECT COUNT(*)`+from+pageAuditExtendedJoin+where,args...).Scan(&count);err!=nil{return PageAuditPage{},err}
  maxPage:=1
@@ -382,4 +393,31 @@ func (d *DB) PageAuditIssueCounts(id int64)(PageAuditIssueCounts,error){
  FROM page_audit_results p JOIN sitemap_urls s ON s.monitor_id=p.monitor_id AND s.url=p.url`+pageAuditExtendedJoin+` WHERE p.monitor_id=?`,id).
  Scan(&c.HTTP,&c.Noindex,&c.Title,&c.Canonical,&c.CanonicalMismatch,&c.ExtendedKnown,&c.Description,&c.H1,&c.MultipleDescription,&c.MultipleH1,&c.EmptyHeadings,&c.HeadingSkips)
  return c,err
+}
+
+func(d *DB) pageAuditIntersect(filter PageAuditFilter,urls map[string]bool,from,where string,args []any)(PageAuditPage,error){
+ result:=PageAuditPage{Page:1,PageSize:filter.PageSize,Results:[]PageAuditResult{}}
+ if len(urls)==0{return result,nil}
+ query:=`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error`+pageAuditExtendedColumns+from+pageAuditExtendedJoin+where+` ORDER BY (p.http_status>=400 OR p.http_status=0 OR p.last_error<>'' OR p.noindex=1) DESC,p.checked_at DESC,p.url ASC`
+ rows,err:=d.Query(query,args...);if err!=nil{return PageAuditPage{},err};defer rows.Close()
+ // Retain only the requested page and the last page, for out-of-range requests.
+ requested:=[]PageAuditResult{}
+ last:=[]PageAuditResult{}
+ for rows.Next(){
+  var v PageAuditResult;var noindex int
+  if err=scanPageAuditExtended(rows,&v,&noindex);err!=nil{return PageAuditPage{},err}
+  if !urls[v.URL]{continue}
+  v.Noindex=noindex!=0;decoratePageAudit(&v)
+  n:=result.Total
+  if n%filter.PageSize==0{last=last[:0]}
+  last=append(last,v)
+  if n/filter.PageSize==filter.Page-1{requested=append(requested,v)}
+  result.Total++
+ }
+ if err=rows.Err();err!=nil{return PageAuditPage{},err}
+ maxPage:=max(1,(result.Total+filter.PageSize-1)/filter.PageSize)
+ result.Page=min(filter.Page,maxPage)
+ result.HasPrevious=result.Page>1;result.HasNext=result.Page<maxPage
+ if filter.Page>maxPage{result.Results=last}else{result.Results=requested}
+ return result,nil
 }
