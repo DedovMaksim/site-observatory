@@ -54,9 +54,15 @@ func (s *RemoteService) getContext(ctx context.Context,path string,q url.Values,
  if err != nil { return errors.New("API connection failed") }
  defer res.Body.Close()
  if res.StatusCode == http.StatusNotFound {
-  if strings.HasSuffix(path,"/seo-page"){
+  if strings.HasSuffix(path,"/seo-page")||strings.HasSuffix(path,"/seo-conflicts")||strings.HasSuffix(path,"/indexability"){
    var v struct{Error string `json:"error"`}
-   if json.NewDecoder(io.LimitReader(res.Body,4096)).Decode(&v)==nil&&v.Error=="page_not_found"{return observatory.ErrSEOPageNotFound}
+   if json.NewDecoder(io.LimitReader(res.Body,4096)).Decode(&v)==nil{
+    switch v.Error{
+    case "page_not_found":if strings.HasSuffix(path,"/seo-page"){return observatory.ErrSEOPageNotFound}
+    case "monitor_not_found":return sql.ErrNoRows
+    }
+   }
+   return errors.New("SEO API endpoint not available; check server version")
   }
   return sql.ErrNoRows
  }
@@ -64,6 +70,7 @@ func (s *RemoteService) getContext(ctx context.Context,path string,q url.Values,
  const maxBody = 32 << 20
  b, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
  if err != nil || len(b)>maxBody { return errors.New("API response unreadable or too large") }
+ if len(b)==0||!strings.HasPrefix(strings.TrimSpace(string(b)),"{"){return errors.New("invalid API JSON response")}
  if err := json.Unmarshal(b,dst); err != nil { return errors.New("invalid API JSON response") }
  return nil
 }
@@ -104,15 +111,18 @@ func (s *RemoteService) SEOIssuesPage(id int64,f observatory.SEOFilter) (v obser
 }
 
 func(s *RemoteService) Indexability(ctx context.Context,id int64)(v observatory.IndexabilitySummary,err error){
- err=s.getContext(ctx,"/monitors/"+strconv.FormatInt(id,10)+"/indexability",nil,&v);return
+ err=s.getContext(ctx,"/monitors/"+strconv.FormatInt(id,10)+"/indexability",nil,&v)
+ if err==nil&&v.MonitorID!=id{err=errors.New("invalid indexability API response")};return
 }
 func(s *RemoteService) SEOPageDiagnostics(ctx context.Context,id int64,raw string)(v observatory.SEOPageDiagnostics,err error){
  if !observatory.SEOPageURLValid(raw){return v,observatory.ErrInvalidSEOPageURL}
- err=s.getContext(ctx,"/monitors/"+strconv.FormatInt(id,10)+"/seo-page",url.Values{"url":{raw}},&v);return
+ err=s.getContext(ctx,"/monitors/"+strconv.FormatInt(id,10)+"/seo-page",url.Values{"url":{raw}},&v)
+ if err==nil&&(v.MonitorID!=id||v.URL!=raw){err=errors.New("invalid SEO page API response")};return
 }
 func(s *RemoteService) SEOConflicts(ctx context.Context,id int64,f observatory.SEOConflictFilter)(v observatory.SEOConflictPage,err error){
  if !observatory.SEOConflictFiltersValid(f){return v,observatory.ErrInvalidConflictFilter}
  q:=url.Values{"limit":{strconv.Itoa(f.Limit)},"offset":{strconv.Itoa(f.Offset)}}
  for k,value:=range map[string]string{"severity":f.Severity,"scope":f.Scope,"code":f.Code}{if value!=""{q.Set(k,value)}}
- err=s.getContext(ctx,"/monitors/"+strconv.FormatInt(id,10)+"/seo-conflicts",q,&v);return
+ err=s.getContext(ctx,"/monitors/"+strconv.FormatInt(id,10)+"/seo-conflicts",q,&v)
+ if err==nil&&(v.MonitorID!=id||v.Conflicts==nil||v.Limit!=f.Limit||v.Offset!=f.Offset){err=errors.New("invalid SEO conflicts API response")};return
 }
