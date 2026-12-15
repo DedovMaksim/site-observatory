@@ -31,7 +31,9 @@ func New(db *storage.DB)http.Handler{
   w.Header().Set("X-Content-Type-Options","nosniff")
   w.Header().Set("Referrer-Policy","no-referrer")
   // Never accept API credentials in query strings or cookies.
-  value:=r.Header.Get("Authorization")
+  values:=r.Header.Values("Authorization")
+  value:=""
+  if len(values)==1{value=values[0]}
   if !strings.HasPrefix(value,"Bearer ") || !db.ValidAPIKey(strings.TrimPrefix(value,"Bearer ")) {
    w.Header().Set("WWW-Authenticate",`Bearer realm="Site Observatory API"`)
    sendError(w,http.StatusUnauthorized,"invalid_api_key")
