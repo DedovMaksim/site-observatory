@@ -2,9 +2,9 @@
 
 **Self-hosted website monitoring, technical diagnostics and SEO change detection — built with Go and SQLite.**
 
-Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local MCP server let external tools and AI assistants analyze the same monitoring data.
+Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local or HTTPS-backed MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.10.2 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.11.0 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -20,10 +20,10 @@ Site Observatory is a lightweight web application for monitoring the availabilit
 | **Domain expiry** | Uses RDAP where available; falls back to TCI WHOIS `paid-till` for .ru/.рф; allows manual expiry overrides and renewal reminders |
 | **Sitemap.xml** | Supports sitemap indexes, nested XML and gzip; detects added/removed URLs and maintains change history |
 | **Robots.txt** | Watches availability and content changes; highlights potential root-disallow rules and sitemap-directive changes |
-| **Page SEO audit** | Optionally checks URLs from sitemap for HTTP status, HTML title, canonical, robots, meta description and H1–H6, with filtered reports and manual recrawls |
+| **Page SEO audit** | Optionally checks URLs from sitemap for HTTP status, HTML title, canonical, robots, meta description and H1–H6, with filtered reports, manual recrawls and potential indexability diagnostics |
 | **Hosting monitoring** | Dedicated hosting accounts and services dashboard, independent manual expiry tracking, encrypted Beget, SpaceWeb and experimental REG.RU, Timeweb and FirstVDS integrations, site matching and Telegram reminders |
 | **REST API** | Read-only JSON endpoints authenticated with separate Bearer API keys |
-| **MCP** | Local stdio server exposing seven read-only tools for AI agents, including GitHub Copilot in VS Code |
+| **MCP** | Stdio server exposing ten read-only tools for AI agents, using local SQLite or a remote HTTPS REST API |
 
 ### How monitoring behaves
 
@@ -58,6 +58,16 @@ No database schema migration, crawler policy, notification policy or public REST
 ## UI Polish (v0.10.2)
 
 The SEO overview uses side-by-side crawl and extended coverage indicators on wide screens, compact severity cards and full-card filter links. Help controls remain independently keyboard accessible. Zero counts are neutral before relevant audit data exists and green when data is available. The responsive layout retains the existing light and dark themes. Progress polling, crawler behavior, database schema and public API contracts are unchanged.
+
+## SEO Indexability (v0.11.0)
+
+The page audit now diagnoses HTML and HTTP Link canonical declarations, meta robots and X-Robots-Tag directives, saved robots.txt crawl rules, redirect chains and conflicting signals. Googlebot and Yandex have separate potential indexability summaries. Each sitemap URL belongs to one of seven technical status buckets per crawler; incomplete diagnostics are an additional overlapping count.
+
+The summary includes all current sitemap URLs, including unchecked URLs. The results table contains checked URLs only. Search, basic SEO filters, crawler, potential status and conflict severity can be combined before pagination. Summary counts refresh on page load; the existing progress polling remains separate.
+
+This is an assessment of stored HTTP observations, not a search engine index report. Unknown data is not evidence that a page is healthy. Old results remain available after the additive database upgrade; missing diagnostics and robots.txt provenance become available through subsequent successful checks. No extra HTTP requests are made to calculate stored diagnostics, and no new individual Telegram alerts are introduced.
+
+See [CHANGELOG.md](CHANGELOG.md) for the release summary. Before updating, back up the complete persistent directory and matching keys. The existing update script verifies the binary checksum, takes an offline backup and checks service health; it does not automatically roll back the database.
 
 ## Quick start — Windows / Git Bash
 
@@ -258,7 +268,7 @@ go build ./cmd/mcp
 
 GitHub Actions runs static checks, race-enabled tests and cross-builds for Windows AMD64, Linux AMD64 and Linux ARM64. **Passing CI does not replace production smoke tests.**
 
-The project is currently an evolving **v0.10.2 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
+The project is currently an evolving **v0.11.0 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
 
 ## Author and licensing
 
