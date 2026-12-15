@@ -34,6 +34,11 @@ func(d *DB) MigrateRobots()error{
  root_blocks TEXT NOT NULL DEFAULT '',
  has_baseline INTEGER NOT NULL DEFAULT 0
  );
+ CREATE TABLE IF NOT EXISTS robots_snapshot_origin(
+ monitor_id INTEGER PRIMARY KEY REFERENCES robots_settings(monitor_id) ON DELETE CASCADE,
+ origin TEXT NOT NULL,
+ checked_at TEXT NOT NULL
+ );
  CREATE TABLE IF NOT EXISTS robots_changes(
  id INTEGER PRIMARY KEY,
  monitor_id INTEGER NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
@@ -82,11 +87,19 @@ func(d *DB) DueRobots(now time.Time,limit int)([]RobotsState,error){
  return list,rows.Err()
 }
 func (d *DB) RecordRobotsError(ctx context.Context,id int64,readErr error)error{
+ return d.recordRobotsError(ctx,id,"",readErr)
+}
+
+func (d *DB) RecordRobotsErrorForSite(ctx context.Context,id int64,siteURL string,readErr error)error{
+ return d.recordRobotsError(ctx,id,siteURL,readErr)
+}
+
+func (d *DB) recordRobotsError(ctx context.Context,id int64,expectedSite string,readErr error)error{
  tx,err:=d.BeginTx(ctx,nil);if err!=nil{return err}
  defer tx.Rollback()
- var previous,name string;var enabled int
- if err=tx.QueryRowContext(ctx,`SELECT r.status,m.name,r.enabled FROM robots_settings r JOIN monitors m ON m.id=r.monitor_id WHERE r.monitor_id=?`,id).Scan(&previous,&name,&enabled);err!=nil{return err}
- if enabled==0{return nil}
+ var previous,name,siteURL string;var enabled int
+ if err=tx.QueryRowContext(ctx,`SELECT r.status,m.name,r.enabled,m.url FROM robots_settings r JOIN monitors m ON m.id=r.monitor_id WHERE r.monitor_id=?`,id).Scan(&previous,&name,&enabled,&siteURL);err!=nil{return err}
+ if enabled==0||expectedSite!=""&&expectedSite!=siteURL{return nil}
  now:=time.Now().UTC()
  reason:=readErr.Error()
  if len(reason)>450{reason=reason[:450]}
@@ -104,15 +117,26 @@ func insertRobotsChange(ctx context.Context,tx *sql.Tx,id int64,kind,detail stri
  return err
 }
 func (d *DB) RecordRobots(ctx context.Context,id int64,source string)error{
+ return d.recordRobots(ctx,id,source,"")
+}
+
+// RecordRobotsForSite binds a fetched file to the requested origin.
+func (d *DB) RecordRobotsForSite(ctx context.Context,id int64,siteURL,source string)error{
+ return d.recordRobots(ctx,id,source,siteURL)
+}
+
+func (d *DB) recordRobots(ctx context.Context,id int64,source,expectedSite string)error{
  if len(source)>512<<10{return errors.New("robots content exceeds limit")}
  parsed:=robots.Parse(source)
  tx,err:=d.BeginTx(ctx,nil);if err!=nil{return err}
  defer tx.Rollback()
- var oldContent,oldStatus,name string;var enabled,baseline int
- err=tx.QueryRowContext(ctx,`SELECT r.content,r.status,r.has_baseline,r.enabled,m.name FROM robots_settings r JOIN monitors m ON m.id=r.monitor_id WHERE r.monitor_id=?`,id).Scan(&oldContent,&oldStatus,&baseline,&enabled,&name)
+ var oldContent,oldStatus,name,siteURL string;var enabled,baseline int
+ err=tx.QueryRowContext(ctx,`SELECT r.content,r.status,r.has_baseline,r.enabled,m.name,m.url FROM robots_settings r JOIN monitors m ON m.id=r.monitor_id WHERE r.monitor_id=?`,id).Scan(&oldContent,&oldStatus,&baseline,&enabled,&name,&siteURL)
  if errors.Is(err,sql.ErrNoRows){return nil}
  if err!=nil{return err}
  if enabled==0{return nil}
+ if expectedSite!=""&&expectedSite!=siteURL{return nil}
+ origin:=robotsOrigin(siteURL)
  previous:=robots.Parse(oldContent)
  now:=time.Now().UTC()
  if baseline==1 && parsed.Hash!=previous.Hash {
@@ -134,6 +158,8 @@ func (d *DB) RecordRobots(ctx context.Context,id int64,source string)error{
  }
  _,err=tx.ExecContext(ctx,`UPDATE robots_settings SET status='OK',last_error='',last_checked=?,next_check=?,content=?,sitemap_list=?,root_blocks=?,has_baseline=1 WHERE monitor_id=?`,
   now.Format(time.RFC3339),now.Add(24*time.Hour).Format(time.RFC3339),source,strings.Join(parsed.SitemapURLs,"\n"),strings.Join(parsed.RootBlocks,", "),id)
+ if err!=nil{return err}
+ _,err=tx.ExecContext(ctx,`INSERT INTO robots_snapshot_origin(monitor_id,origin,checked_at) VALUES(?,?,?) ON CONFLICT(monitor_id) DO UPDATE SET origin=excluded.origin,checked_at=excluded.checked_at`,id,origin,now.Format(time.RFC3339))
  if err!=nil{return err}
  _,err=tx.ExecContext(ctx,`DELETE FROM robots_changes WHERE monitor_id=? AND id NOT IN (SELECT id FROM robots_changes WHERE monitor_id=? ORDER BY id DESC LIMIT 100)`,id,id)
  if err!=nil{return err}

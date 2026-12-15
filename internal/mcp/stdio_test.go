@@ -39,7 +39,7 @@ func TestMCPStdioLifecycleAndReadOnlyTools(t *testing.T){
  info:=parsed[0]["result"].(map[string]any)
  if info["protocolVersion"]!="2025-11-25"{t.Fatalf("protocol negotiation: %+v",info)}
  listed:=parsed[1]["result"].(map[string]any)["tools"].([]any)
- if len(listed)!=7{t.Fatalf("expected seven tools, got %d",len(listed))}
+ if len(listed)!=10{t.Fatalf("expected ten tools, got %d",len(listed))}
  for _,v:=range listed{
   info:=v.(map[string]any)
   annotations:=info["annotations"].(map[string]any)
@@ -48,7 +48,9 @@ func TestMCPStdioLifecycleAndReadOnlyTools(t *testing.T){
   required,ok:=schema["required"].([]any)
   if !ok {t.Fatalf("tool %s has non-array required field: %T (%v)",info["name"],schema["required"],schema["required"])}
   if _,ok:=schema["properties"].(map[string]any);!ok {t.Fatalf("tool %s has invalid properties schema",info["name"])}
-  if info["name"]=="get_monitor_status"||info["name"]=="get_seo_issues"||info["name"]=="get_seo_pages" {
+  if info["name"]=="get_seo_page_diagnostics"{
+   if len(required)!=2||required[0]!="monitor_id"||required[1]!="url"{t.Fatal(required)}
+  }else if info["name"]=="get_indexability_summary"||info["name"]=="get_seo_conflicts"||info["name"]=="get_monitor_status"||info["name"]=="get_seo_issues"||info["name"]=="get_seo_pages" {
    if len(required)!=1||required[0]!="monitor_id"{t.Fatalf("tool %s required=%v",info["name"],required)}
   }else if len(required)!=0{t.Fatalf("tool %s unexpected required=%v",info["name"],required)}
  }

@@ -1,0 +1,19 @@
+{{define "seo-conflict-detail.html"}}
+<section class="seo-canonical-detail">
+<h4>Конфликты директив</h4>
+<p class="muted">Уровень серьёзности показывает приоритет технической проверки, а не влияние на позиции в поиске.</p>
+{{if .Known}}
+{{if .Findings}}
+<ul>{{range .Findings}}<li><span class="page-audit-flag {{.Class}}">{{.Severity}}</span> <strong>{{.Label}}</strong> · {{.Scope}}{{if .RelatedURL}}<p class="break-text muted">Связанный URL: {{.RelatedURL}}</p>{{end}}</li>{{end}}</ul>
+{{else if .Incomplete}}<p class="muted">Подтверждённые конфликты не обнаружены, но диагностика неполная.</p>
+{{else}}<p class="up">Конфликты не обнаружены.</p>{{end}}
+{{if and .Findings .Incomplete}}<p class="muted">Диагностика неполная: возможны дополнительные проблемы.</p>{{end}}
+<h4>Потенциальная индексируемость URL</h4>
+{{range .Bots}}<p><strong>{{.Name}}:</strong> <span class="{{.Class}}">{{.Status}}</span></p>
+{{if .Incomplete}}<p class="muted">Не все данные подтверждены.</p>{{end}}
+{{if .Reasons}}<ul>{{range .Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{end}}
+<p class="muted">Техническая оценка по сохранённым данным, не проверка наличия в поисковом индексе.</p>
+{{else}}<p class="muted">Диагностика конфликтов недоступна.</p>{{end}}
+</section>
+{{end}}

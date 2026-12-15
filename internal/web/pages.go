@@ -8,6 +8,7 @@ import (
  "net/url"
  "strconv"
  "strings"
+ "time"
  "example.com/site-observatory/internal/storage"
 )
 func(s *Server) pageAudits(w http.ResponseWriter,r *http.Request){
@@ -37,7 +38,16 @@ func(s *Server) pageAuditDetail(w http.ResponseWriter,r *http.Request){
  number,_:=strconv.Atoi(r.URL.Query().Get("page"))
  if number<1{number=1}
  if number>100000{http.Error(w,"Некорректная страница",http.StatusBadRequest);return}
- page,e:=s.DB.PageAuditFiltered(storage.PageAuditFilter{MonitorID:id,Search:search,Status:filter,Page:number,PageSize:25})
+ advanced:=pageDiagnosticFilter{Bot:r.URL.Query().Get("bot"),Status:r.URL.Query().Get("indexability"),Severity:r.URL.Query().Get("severity")}
+ if !advanced.valid(){http.Error(w,"Некорректный диагностический фильтр",400);return}
+ now:=time.Now().UTC()
+ observations,indexErr:=s.DB.PageConflictObservations(r.Context(),id,now)
+ base:=storage.PageAuditFilter{MonitorID:id,Search:search,Status:filter,Page:number,PageSize:25}
+ var page storage.PageAuditPage
+ if advanced.active(){
+  if indexErr!=nil{http.Error(w,"Диагностика временно недоступна",503);return}
+  page,e=s.DB.PageAuditFilteredURLs(base,advanced.matches(observations))
+ }else{page,e=s.DB.PageAuditFiltered(base)}
  if e!=nil{http.Error(w,"database error",500);return}
  configs,e:=s.DB.PageAuditConfigs()
  if e!=nil{http.Error(w,"database error",500);return}
@@ -55,8 +65,19 @@ func(s *Server) pageAuditDetail(w http.ResponseWriter,r *http.Request){
  if e!=nil{http.Error(w,"database error",500);return}
  v:=view{PageManual:progress,PageManualAllowed:monitor.Enabled&&config.Enabled&&sitemap.Enabled&&config.Total>0,PageManualDone:progress.Completed+progress.Skipped,Title:"Аудит страниц",Monitor:monitor,PageAuditPage:page,PageAuditConfig:config,PageAuditIssues:issues,PageFilter:filter,PageSearch:search,PageAuditEvents:events,PageAlertPending:alertPending,PageAlertActive:alertActive}
  v.PageExtendedKnown,v.PageExtendedMissing,v.PageExtendedUnknownChecked,v.PageUnchecked=pageCoverage(config.Total,config.Checked,issues.ExtendedKnown)
+ v.PageDiagnosticFilter=advanced
+ if indexErr==nil{
+  v.PageIndexability=makePageIndexabilityView(storage.SummarizePotentialIndexability(observations),now)
+  v.PageCanonicalDetails=makeCanonicalDetails(observations, page.Results)
+  v.PageRobotsRedirectDetails=make(map[string]robotsRedirectDetail,len(page.Results))
+  v.PageConflictDetails=make(map[string]conflictDetailView,len(page.Results))
+  for _,result:=range page.Results{if row,ok:=observations[result.URL];ok{v.PageRobotsRedirectDetails[result.URL]=makeRobotsRedirectDetail(row);v.PageConflictDetails[result.URL]=makeConflictDetail(row)}}
+ }
  v.PageBefore=page.Page-1
  v.PageAfter=page.Page+1
+ v.PagePreviousURL=pageFilterURL(id,filter,search,v.PageBefore,advanced)
+ v.PageNextURL=pageFilterURL(id,filter,search,v.PageAfter,advanced)
+ v.PageRefreshURL=pageFilterURL(id,filter,search,page.Page,advanced)
  s.render(w,r,"pages-detail.html",v)
 }
 func(s *Server) pageAuditRecrawl(w http.ResponseWriter,r *http.Request){
@@ -73,6 +94,8 @@ func(s *Server) pageAuditRecrawl(w http.ResponseWriter,r *http.Request){
  if f:=r.PostForm.Get("filter");storage.PageAuditFilterValid(f){q.Set("filter",f)}
  if x:=r.PostForm.Get("q");len(x)<=200&&x!=""{q.Set("q",x)}
  if p,e:=strconv.Atoi(r.PostForm.Get("page"));e==nil&&p>0&&p<=100000{q.Set("page",strconv.Itoa(p))}
+ advanced:=pageDiagnosticFilter{Bot:r.PostForm.Get("bot"),Status:r.PostForm.Get("indexability"),Severity:r.PostForm.Get("severity")}
+ if advanced.valid(){advanced.addQuery(q)}
  dest:="/pages/"+strconv.FormatInt(id,10)
  if len(q)>0{dest+="?"+q.Encode()}
  http.Redirect(w,r,dest,http.StatusSeeOther)

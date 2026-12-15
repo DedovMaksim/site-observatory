@@ -9,7 +9,23 @@ import (
 	"golang.org/x/net/html"
 )
 
+// HTMLCanonical describes a declared link, including empty and oversized hrefs.
+type HTMLCanonical struct {
+ Href string
+ Oversized bool
+}
+
+const maxHTMLCanonicals = 32
+
 type SEO struct {
+ MetaRobots MetaRobotsResult
+ HeaderRobots HeaderRobots
+ HeaderCanonicals HeaderCanonicalResult
+ HTMLCanonicals []HTMLCanonical
+ HTMLCanonicalCount, HTMLCanonicalOutsideHead int
+ HTMLCanonicalsTruncated bool
+ HTMLBaseHref string
+ HTMLBaseSeen bool
 	Title, Canonical, Robots string
 	Description string
 	DescriptionCount, DescriptionLength int
@@ -86,7 +102,7 @@ func headingText(n *html.Node) string {
 // ParseSEO extracts metadata from the HTML5 document tree without executing JS.
 // Only actual HTML elements are considered, not comments or template contents.
 func ParseSEO(body string, header http.Header) SEO {
-	s := SEO{}
+	s := SEO{HeaderCanonicals: ParseCanonicalLinks(header), HeaderRobots: ParseHeaderRobots(header)}
 	var robots []string
 	doc, err := html.Parse(strings.NewReader(body))
 	if err == nil {
@@ -120,17 +136,42 @@ func ParseSEO(body string, header http.Header) SEO {
 						s.Title = nodeText(n)
 						titleSeen = true
 					}
-				case "link":
-					if s.Canonical == "" {
-						for _, token := range strings.Fields(strings.ToLower(nodeAttr(n, "rel"))) {
-							if token == "canonical" {
-								s.Canonical = nodeAttr(n, "href")
+				case "base":
+					if n.Parent != nil && n.Parent.Data == "head" && !s.HTMLBaseSeen {
+						for _, a := range n.Attr {
+							if a.Namespace == "" && a.Key == "href" {
+								s.HTMLBaseSeen = true
+								s.HTMLBaseHref = strings.TrimSpace(a.Val)
 								break
 							}
 						}
 					}
+				case "link":
+					for _, token := range strings.Fields(strings.ToLower(nodeAttr(n, "rel"))) {
+						if token != "canonical" {
+							continue
+						}
+						href := nodeAttr(n, "href")
+						// Preserve the legacy first nonempty value for existing consumers.
+						if s.Canonical == "" {
+							s.Canonical = href
+						}
+						if n.Parent == nil || n.Parent.Data != "head" {
+							s.HTMLCanonicalOutsideHead++
+							break
+						}
+						s.HTMLCanonicalCount++
+						if len(s.HTMLCanonicals) < maxHTMLCanonicals {
+							oversized := len(href) > 2048
+							s.HTMLCanonicals = append(s.HTMLCanonicals, HTMLCanonical{Href: limitText(href, 2048), Oversized: oversized})
+						} else {
+							s.HTMLCanonicalsTruncated = true
+						}
+						break
+					}
 				case "meta":
 					name := strings.ToLower(nodeAttr(n, "name"))
+                    s.MetaRobots.add(name, nodeAttr(n, "content"), n.Parent != nil && n.Parent.Data == "head")
 					if name == "description" {
 						s.DescriptionCount++
 						// Keep the first tag, even if it is empty; additional

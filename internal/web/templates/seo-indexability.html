@@ -1,0 +1,26 @@
+{{define "seo-indexability.html"}}
+<section class="card seo-indexability-card" aria-labelledby="seo-indexability-title">
+<div class="cardhead"><h2 id="seo-indexability-title">Потенциальная индексируемость</h2>{{with .}}<span class="muted seo-indexability-caption">Расчёт: {{.EvaluatedAt}} UTC</span>{{end}}</div>
+<p class="muted seo-indexability-caption">Техническая оценка по сохранённым проверкам, а не количество страниц в поисковом индексе.</p>
+{{with .}}
+{{if gt .Total 0}}
+<p class="muted">URL в sitemap: {{.Total}} · Проверено: {{.Checked}} · Ещё не проверено: {{.Unchecked}}</p>
+<div class="seo-indexability-grid">
+{{range .Bots}}
+<section class="seo-indexability-bot" aria-label="{{.Name}}">
+<h3>{{.Name}}</h3>
+<div class="seo-indexability-score"><strong {{if gt .Indexable 0}}class="up"{{end}}>{{percent .Indexable $.Total}}%</strong><span class="muted">{{.Indexable}} из {{$.Total}}</span></div>
+<p class="muted seo-indexability-caption">Потенциально индексируемые</p>
+<progress class="page-progress" aria-label="Потенциальная индексируемость {{.Name}}" max="{{$.Total}}" value="{{.Indexable}}">{{percent .Indexable $.Total}}%</progress>
+<dl class="seo-indexability-counts">
+{{range .Metrics}}<dt>{{.Label}}</dt><dd>{{.Count}}</dd>{{end}}
+<dt>Неполная диагностика</dt><dd>{{.Incomplete}}</dd>
+</dl>
+</section>
+{{end}}
+</div>
+<details class="seo-metric-help"><summary>Как читать показатели?</summary><small>Процент рассчитан от всех URL текущего sitemap, включая ещё не проверенные. Каждый URL относится к одному основному статусу для каждого робота. Неполная диагностика — дополнительный показатель, который может пересекаться с другими статусами. Другой Canonical и запрет обхода не доказывают отсутствие URL в поисковом индексе. Сводка обновляется при загрузке страницы. Таблица ниже содержит только проверенные URL, поэтому её результаты могут отличаться от счётчиков сводки.</small></details>
+{{else}}<p class="muted">В текущем sitemap нет URL для оценки.</p>{{end}}
+{{else}}<p class="muted">Сводка временно недоступна. Обновите страницу позднее.</p>{{end}}
+</section>
+{{end}}

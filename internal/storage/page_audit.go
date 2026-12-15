@@ -25,6 +25,8 @@ type PageAuditResult struct{
  Noindex bool
  IsHTML bool
  ExtendedKnown bool
+ Indexability *PageIndexability
+ Redirects *PageRedirectSnapshot
  Description,H1 string
  DescriptionCount,DescriptionLength int
  HeadingCounts [6]int
@@ -57,6 +59,40 @@ func(d *DB) MigratePageAudit()error{
  noindex INTEGER NOT NULL DEFAULT 0,
  last_error TEXT NOT NULL DEFAULT '',
  PRIMARY KEY(monitor_id,url)
+ );
+ CREATE TABLE IF NOT EXISTS page_audit_redirects(
+ monitor_id INTEGER NOT NULL,
+ url TEXT NOT NULL,
+ checked_at TEXT NOT NULL,
+ observed INTEGER NOT NULL,
+ loop INTEGER NOT NULL,
+ long_chain INTEGER NOT NULL,
+ limit_reached INTEGER NOT NULL,
+ diagnostics_json TEXT NOT NULL,
+ PRIMARY KEY(monitor_id,url),
+ FOREIGN KEY(monitor_id,url) REFERENCES page_audit_results(monitor_id,url) ON DELETE CASCADE
+ );
+ CREATE TABLE IF NOT EXISTS page_audit_indexability(
+ monitor_id INTEGER NOT NULL,
+ url TEXT NOT NULL,
+ checked_at TEXT NOT NULL,
+ response_url TEXT NOT NULL,
+ canonical_status TEXT NOT NULL,
+ canonical_target TEXT NOT NULL,
+ canonical_json TEXT NOT NULL,
+ PRIMARY KEY(monitor_id,url),
+ FOREIGN KEY(monitor_id,url) REFERENCES page_audit_results(monitor_id,url) ON DELETE CASCADE
+ );
+ CREATE TABLE IF NOT EXISTS page_audit_robots_diagnostics(
+ monitor_id INTEGER NOT NULL,
+ url TEXT NOT NULL,
+ checked_at TEXT NOT NULL,
+ googlebot_index_status TEXT NOT NULL,
+ yandex_index_status TEXT NOT NULL,
+ all_index_status TEXT NOT NULL,
+ diagnostics_json TEXT NOT NULL,
+ PRIMARY KEY(monitor_id,url),
+ FOREIGN KEY(monitor_id,url) REFERENCES page_audit_indexability(monitor_id,url) ON DELETE CASCADE
  );
  CREATE TABLE IF NOT EXISTS page_audit_extended(
  monitor_id INTEGER NOT NULL,
@@ -202,6 +238,8 @@ func(d *DB) savePageAudit(ctx context.Context,id int64,v PageAuditResult,manualI
  id,v.URL,now,v.Status,v.Title,v.Canonical,v.Robots,v.Noindex,v.Error)
  if err!=nil{return err}
  if err=savePageAuditExtended(ctx,tx,id,v);err!=nil{return err}
+ if err=savePageIndexability(ctx,tx,id,v);err!=nil{return err}
+ if err=savePageRedirects(ctx,tx,id,v);err!=nil{return err}
  if err=updatePageAlerts(ctx,tx,id,old,v,baseline,time.Now().UTC());err!=nil{return err}
  if !baseline {
   events:=[][2]string{}
@@ -299,12 +337,23 @@ func auditFilterSQL(filter PageAuditFilter)(string,[]any){
  return where,args
 }
 func (d *DB) PageAuditFiltered(filter PageAuditFilter)(PageAuditPage,error){
+ return d.pageAuditFiltered(filter,nil)
+}
+
+// PageAuditFilteredURLs intersects the existing SQL filters with a set of derived
+// diagnostic matches before pagination. A non-nil empty set matches no rows.
+func(d *DB) PageAuditFilteredURLs(filter PageAuditFilter,urls map[string]bool)(PageAuditPage,error){
+ if urls==nil{urls=map[string]bool{}}
+ return d.pageAuditFiltered(filter,urls)
+}
+func (d *DB) pageAuditFiltered(filter PageAuditFilter,urls map[string]bool)(PageAuditPage,error){
  if !PageAuditFilterValid(filter.Status){return PageAuditPage{},errors.New("invalid audit filter")}
  if filter.Page<1{filter.Page=1}
  if filter.PageSize<1||filter.PageSize>100{filter.PageSize=25}
  if len(filter.Search)>200{return PageAuditPage{},errors.New("search query too long")}
  where,args:=auditFilterSQL(filter)
  from:=` FROM page_audit_results p JOIN sitemap_urls s ON s.monitor_id=p.monitor_id AND s.url=p.url`
+ if urls!=nil{return d.pageAuditIntersect(filter,urls,from,where,args)}
  var count int
  if err:=d.QueryRow(`SELECT COUNT(*)`+from+pageAuditExtendedJoin+where,args...).Scan(&count);err!=nil{return PageAuditPage{},err}
  maxPage:=1
@@ -344,4 +393,51 @@ func (d *DB) PageAuditIssueCounts(id int64)(PageAuditIssueCounts,error){
  FROM page_audit_results p JOIN sitemap_urls s ON s.monitor_id=p.monitor_id AND s.url=p.url`+pageAuditExtendedJoin+` WHERE p.monitor_id=?`,id).
  Scan(&c.HTTP,&c.Noindex,&c.Title,&c.Canonical,&c.CanonicalMismatch,&c.ExtendedKnown,&c.Description,&c.H1,&c.MultipleDescription,&c.MultipleH1,&c.EmptyHeadings,&c.HeadingSkips)
  return c,err
+}
+
+func(d *DB) pageAuditIntersect(filter PageAuditFilter,urls map[string]bool,from,where string,args []any)(PageAuditPage,error){
+ result:=PageAuditPage{Page:1,PageSize:filter.PageSize,Results:[]PageAuditResult{}}
+ if len(urls)==0{return result,nil}
+ // Keep the candidate scan and detail fetch in the same SQLite snapshot.
+ tx,err:=d.Begin();if err!=nil{return PageAuditPage{},err};defer tx.Rollback()
+ order:=` ORDER BY (p.http_status>=400 OR p.http_status=0 OR p.last_error<>'' OR p.noindex=1) DESC,p.checked_at DESC,p.url ASC`
+ rows,err:=tx.Query(`SELECT p.url`+from+pageAuditExtendedJoin+where+order,args...)
+ if err!=nil{return PageAuditPage{},err};defer rows.Close()
+ requested:=[]string{}
+ last:=[]string{}
+ for rows.Next(){
+  var raw string
+  if err=rows.Scan(&raw);err!=nil{return PageAuditPage{},err}
+  if !urls[raw]{continue}
+  n:=result.Total
+  if n%filter.PageSize==0{last=last[:0]}
+  last=append(last,raw)
+  if n/filter.PageSize==filter.Page-1{requested=append(requested,raw)}
+  result.Total++
+ }
+ if err=rows.Err();err!=nil{return PageAuditPage{},err}
+ if err=rows.Close();err!=nil{return PageAuditPage{},err}
+ maxPage:=max(1,(result.Total+filter.PageSize-1)/filter.PageSize)
+ result.Page=min(filter.Page,maxPage)
+ result.HasPrevious=result.Page>1;result.HasNext=result.Page<maxPage
+ selected:=requested
+ if filter.Page>maxPage{selected=last}
+ if len(selected)>0{
+  // At most PageSize (100) URL parameters, independent of sitemap size.
+  placeholders:=strings.TrimRight(strings.Repeat("?,",len(selected)),",")
+  detailArgs:=[]any{filter.MonitorID}
+  for _,raw:=range selected{detailArgs=append(detailArgs,raw)}
+  query:=`SELECT p.url,p.checked_at,p.http_status,p.title,p.canonical,p.robots,p.noindex,p.last_error`+pageAuditExtendedColumns+from+pageAuditExtendedJoin+` WHERE p.monitor_id=? AND p.url IN (`+placeholders+`)`+order
+  details,e:=tx.Query(query,detailArgs...);if e!=nil{return PageAuditPage{},e};defer details.Close()
+  for details.Next(){
+   var v PageAuditResult;var noindex int
+   if e=scanPageAuditExtended(details,&v,&noindex);e!=nil{return PageAuditPage{},e}
+   v.Noindex=noindex!=0;decoratePageAudit(&v)
+   result.Results=append(result.Results,v)
+  }
+  if e=details.Err();e!=nil{return PageAuditPage{},e}
+  if e=details.Close();e!=nil{return PageAuditPage{},e}
+ }
+ if err=tx.Commit();err!=nil{return PageAuditPage{},err}
+ return result,nil
 }

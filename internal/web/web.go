@@ -73,12 +73,18 @@ type view struct {
 	PageAuditEvents []storage.PageAuditEvent
 	PageAuditPage storage.PageAuditPage
 	PageAuditIssues storage.PageAuditIssueCounts
+	PageIndexability *pageIndexabilityView
+	PageCanonicalDetails map[string]canonicalDetailView
+	PageRobotsRedirectDetails map[string]robotsRedirectDetail
+	PageConflictDetails map[string]conflictDetailView
 	PageAuditConfig storage.PageAuditConfig
 	PageExtendedKnown, PageExtendedMissing, PageExtendedUnknownChecked, PageUnchecked int
 	PageManual storage.PageAuditManualProgress
 	PageManualAllowed bool
 	PageManualDone int
 	PageFilter,PageSearch string
+	PageDiagnosticFilter pageDiagnosticFilter
+	PagePreviousURL,PageNextURL,PageRefreshURL string
 	PageBefore,PageAfter int
 	PageAlertPending,PageAlertActive int
  HostingAccounts []storage.HostingAccount

@@ -1,4 +1,4 @@
-// Package mcp implements a local read-only MCP stdio server.
+// Package mcp implements a read-only MCP stdio server.
 // It supports the widely deployed 2025-11-25 initialize lifecycle and
 // newline-delimited JSON-RPC messages. No HTTP listener is started.
 package mcp
@@ -7,6 +7,7 @@ import (
  "bufio"
  "bytes"
  "database/sql"
+ "context"
  "encoding/json"
  "errors"
  "fmt"
@@ -24,6 +25,9 @@ type Service interface {
  SEOIssues(int64,int)([]observatory.SEOIssue,error)
  SEOIssuesPage(int64,observatory.SEOFilter)(observatory.SEOPage,error)
  Domains()([]observatory.Domain,error)
+ Indexability(context.Context,int64)(observatory.IndexabilitySummary,error)
+ SEOPageDiagnostics(context.Context,int64,string)(observatory.SEOPageDiagnostics,error)
+ SEOConflicts(context.Context,int64,observatory.SEOConflictFilter)(observatory.SEOConflictPage,error)
 }
 type Server struct{Service Service}
 type request struct{
@@ -48,6 +52,9 @@ func idProperty()any{return map[string]any{"type":"integer","minimum":1,"descrip
 func limitProperty()any{return map[string]any{"type":"integer","minimum":1,"maximum":100,"default":25}}
 func enumProperty(values ...string)any{return map[string]any{"type":"string","enum":values}}
 var tools=[]tool{
+ {"get_indexability_summary","Potential technical indexability by crawler, not actual search indexing",schema(map[string]any{"monitor_id":idProperty()},"monitor_id"),map[string]any{"readOnlyHint":true}},
+ {"get_seo_page_diagnostics","Stored SEO diagnostics for an exact current sitemap URL; no live fetch",schema(map[string]any{"monitor_id":idProperty(),"url":map[string]any{"type":"string","maxLength":2048}},"monitor_id","url"),map[string]any{"readOnlyHint":true}},
+ {"get_seo_conflicts","Paginated stored SEO conflicts; scope matches exactly, including all and page",schema(map[string]any{"monitor_id":idProperty(),"limit":limitProperty(),"offset":map[string]any{"type":"integer","minimum":0,"maximum":10000000},"severity":enumProperty("critical","warning","info","unknown"),"scope":enumProperty("page","all","googlebot","yandex"),"code":map[string]any{"type":"string","maxLength":128,"pattern":"^[a-z0-9_]+$"}},"monitor_id"),map[string]any{"readOnlyHint":true}},
  {"get_summary","Overall monitor health and open incident count",schema(map[string]any{}),map[string]any{"readOnlyHint":true}},
  {"list_monitors","List monitored websites and current status",schema(map[string]any{}),map[string]any{"readOnlyHint":true}},
  {"get_monitor_status","Get checks, incidents, SSL, DNS, domain, sitemap, robots and SEO overview for one monitor",schema(map[string]any{"monitor_id":idProperty()},"monitor_id"),map[string]any{"readOnlyHint":true}},
@@ -60,6 +67,7 @@ func rpcFailure(id json.RawMessage,code int,msg string)response{return response{
 func argNumber(m map[string]json.RawMessage,key string,defaultValue int64)(int64,error){
  raw,ok:=m[key];if !ok{return defaultValue,nil}
  var v int64
+ if string(bytes.TrimSpace(raw))=="null"{return 0,fmt.Errorf("%s must be an integer",key)}
  if err:=json.Unmarshal(raw,&v);err!=nil{return 0,fmt.Errorf("%s must be an integer",key)}
  return v,nil
 }
@@ -69,6 +77,9 @@ func call(s Service,raw json.RawMessage)(any,error){
  if p.Arguments==nil{p.Arguments=map[string]json.RawMessage{}}
  var allowed map[string]bool
  switch p.Name{
+ case "get_indexability_summary":allowed=map[string]bool{"monitor_id":true}
+ case "get_seo_page_diagnostics":allowed=map[string]bool{"monitor_id":true,"url":true}
+ case "get_seo_conflicts":allowed=map[string]bool{"monitor_id":true,"limit":true,"offset":true,"severity":true,"scope":true,"code":true}
  case "get_summary","list_monitors","get_domain_expiry": allowed=map[string]bool{}
  case "get_monitor_status","get_seo_issues":allowed=map[string]bool{"monitor_id":true,"limit":p.Name=="get_seo_issues"}
  case "get_seo_pages":allowed=map[string]bool{"monitor_id":true,"limit":true,"offset":true,"description":true,"h1":true,"extended_issue":true}
@@ -77,11 +88,24 @@ func call(s Service,raw json.RawMessage)(any,error){
  }
  for k:=range p.Arguments{if !allowed[k]{return nil,fmt.Errorf("unknown argument %q",k)}}
  id,err:=argNumber(p.Arguments,"monitor_id",0);if err!=nil{return nil,err}
- if (p.Name=="get_monitor_status"||p.Name=="get_seo_issues"||p.Name=="get_seo_pages") && id<=0{return nil,errors.New("monitor_id must be positive")}
+ if (p.Name=="get_monitor_status"||p.Name=="get_seo_issues"||p.Name=="get_seo_pages"||p.Name=="get_indexability_summary"||p.Name=="get_seo_page_diagnostics"||p.Name=="get_seo_conflicts") && id<=0{return nil,errors.New("monitor_id must be positive")}
  if id<0{return nil,errors.New("monitor_id must not be negative")}
  n,err:=argNumber(p.Arguments,"limit",25);if err!=nil{return nil,err}
  if n<1||n>100{return nil,errors.New("limit must be 1..100")}
  switch p.Name{
+ case "get_indexability_summary":return s.Indexability(context.Background(),id)
+ case "get_seo_page_diagnostics":
+  var rawURL string
+  if json.Unmarshal(p.Arguments["url"],&rawURL)!=nil||!observatory.SEOPageURLValid(rawURL){return nil,errors.New("invalid page URL")}
+  return s.SEOPageDiagnostics(context.Background(),id,rawURL)
+ case "get_seo_conflicts":
+  offset,e:=argNumber(p.Arguments,"offset",0);if e!=nil||offset<0||offset>10000000{return nil,errors.New("invalid offset")}
+  f:=observatory.SEOConflictFilter{Limit:int(n),Offset:int(offset)}
+  for key,dest:=range map[string]*string{"severity":&f.Severity,"scope":&f.Scope,"code":&f.Code}{
+   if raw,ok:=p.Arguments[key];ok{if json.Unmarshal(raw,dest)!=nil||*dest==""{return nil,fmt.Errorf("invalid %s",key)}}
+  }
+  if !observatory.SEOConflictFiltersValid(f){return nil,observatory.ErrInvalidConflictFilter}
+  return s.SEOConflicts(context.Background(),id,f)
  case "get_summary":return s.Summary()
  case "list_monitors":return s.Monitors()
  case "get_monitor_status":return s.MonitorDetail(id)

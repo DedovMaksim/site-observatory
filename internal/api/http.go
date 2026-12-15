@@ -23,12 +23,17 @@ func New(db *storage.DB)http.Handler{
  mux.HandleFunc("GET /api/v1/incidents",h.incidents)
  mux.HandleFunc("GET /api/v1/domains",h.domains)
  mux.HandleFunc("GET /api/v1/monitors/{id}/seo-issues",h.seo)
+ mux.HandleFunc("GET /api/v1/monitors/{id}/indexability",h.indexability)
+ mux.HandleFunc("GET /api/v1/monitors/{id}/seo-page",h.seoPage)
+ mux.HandleFunc("GET /api/v1/monitors/{id}/seo-conflicts",h.seoConflicts)
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
   w.Header().Set("X-Content-Type-Options","nosniff")
   w.Header().Set("Referrer-Policy","no-referrer")
   // Never accept API credentials in query strings or cookies.
-  value:=r.Header.Get("Authorization")
+  values:=r.Header.Values("Authorization")
+  value:=""
+  if len(values)==1{value=values[0]}
   if !strings.HasPrefix(value,"Bearer ") || !db.ValidAPIKey(strings.TrimPrefix(value,"Bearer ")) {
    w.Header().Set("WWW-Authenticate",`Bearer realm="Site Observatory API"`)
    sendError(w,http.StatusUnauthorized,"invalid_api_key")
