@@ -16,11 +16,14 @@ type PageConflictObservation struct {
  Input pageaudit.ConflictInput
  Analysis pageaudit.ConflictAnalysis
  Potential pageaudit.PotentialIndexability
+ Redirects *PageRedirectSnapshot
+ CrawlAccess RobotsAccess
 }
 
 type conflictObservationRow struct {
  input pageaudit.ConflictInput
  checkedAt string
+ redirects *PageRedirectSnapshot
 }
 
 // PageConflictObservations recomputes findings for current sitemap members
@@ -67,6 +70,7 @@ func(d *DB) PageConflictObservations(ctx context.Context,id int64,now time.Time)
   if redirects.Valid{
    var x PageRedirectSnapshot
    if err=json.Unmarshal([]byte(redirects.String),&x);err!=nil{return nil,err}
+   row.redirects=&x
    in.RedirectKnown=x.Complete||x.Length.Observed>0||x.Loop||x.Length.LimitReached||x.MalformedLocation||x.Codes.TerminalRedirect
    in.Redirected=x.Length.Observed>0||x.Codes.TerminalRedirect||x.MalformedLocation
    in.RedirectLoop=x.Loop
@@ -96,16 +100,15 @@ func(d *DB) PageConflictObservations(ctx context.Context,id int64,now time.Time)
  if len(all)==0{return out,nil}
  evaluator,err:=d.LoadRobotsAccess(ctx,id,now)
  if err!=nil{return nil,err}
- cache:=map[string]pageaudit.CrawlSignals{}
+ cache:=map[string]RobotsAccess{}
  crawl:=func(raw string)pageaudit.CrawlSignals{
-  if v,ok:=cache[raw];ok{return v}
-  a:=evaluator.Evaluate(raw)
-  v:=pageaudit.CrawlSignals{
+  a,ok:=cache[raw]
+  if !ok{a=evaluator.Evaluate(raw);cache[raw]=a}
+  return pageaudit.CrawlSignals{
    All:pageaudit.CrawlSignal{Status:a.All.Status,Incomplete:a.All.Incomplete},
    Googlebot:pageaudit.CrawlSignal{Status:a.Googlebot.Status,Incomplete:a.Googlebot.Incomplete},
    Yandex:pageaudit.CrawlSignal{Status:a.Yandex.Status,Incomplete:a.Yandex.Incomplete},
   }
-  cache[raw]=v;return v
  }
  for raw,row:=range all{
   in:=row.input
@@ -129,7 +132,7 @@ func(d *DB) PageConflictObservations(ctx context.Context,id int64,now time.Time)
     in.Target=target
    }
   }
-  out[raw]=PageConflictObservation{CheckedAt:row.checkedAt,Input:in,Analysis:pageaudit.AnalyzeConflicts(in),Potential:pageaudit.AnalyzePotentialIndexability(in)}
+  out[raw]=PageConflictObservation{CheckedAt:row.checkedAt,Input:in,Analysis:pageaudit.AnalyzeConflicts(in),Potential:pageaudit.AnalyzePotentialIndexability(in),Redirects:row.redirects,CrawlAccess:cache[raw]}
  }
  return out,nil
 }
