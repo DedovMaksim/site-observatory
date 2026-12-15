@@ -18,6 +18,8 @@ type HTMLCanonical struct {
 const maxHTMLCanonicals = 32
 
 type SEO struct {
+ MetaRobots MetaRobotsResult
+ HeaderRobots HeaderRobots
  HeaderCanonicals HeaderCanonicalResult
  HTMLCanonicals []HTMLCanonical
  HTMLCanonicalCount, HTMLCanonicalOutsideHead int
@@ -100,7 +102,7 @@ func headingText(n *html.Node) string {
 // ParseSEO extracts metadata from the HTML5 document tree without executing JS.
 // Only actual HTML elements are considered, not comments or template contents.
 func ParseSEO(body string, header http.Header) SEO {
-	s := SEO{HeaderCanonicals: ParseCanonicalLinks(header)}
+	s := SEO{HeaderCanonicals: ParseCanonicalLinks(header), HeaderRobots: ParseHeaderRobots(header)}
 	var robots []string
 	doc, err := html.Parse(strings.NewReader(body))
 	if err == nil {
@@ -169,6 +171,7 @@ func ParseSEO(body string, header http.Header) SEO {
 					}
 				case "meta":
 					name := strings.ToLower(nodeAttr(n, "name"))
+                    s.MetaRobots.add(name, nodeAttr(n, "content"), n.Parent != nil && n.Parent.Data == "head")
 					if name == "description" {
 						s.DescriptionCount++
 						// Keep the first tag, even if it is empty; additional
