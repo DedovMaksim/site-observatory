@@ -63,6 +63,7 @@ type ConflictInput struct {
 type ConflictAnalysis struct {
  Findings []Conflict
  Incomplete bool
+ Severity ConflictSeveritySummary
 }
 
 type conflictContext struct {
@@ -88,6 +89,7 @@ func AnalyzeConflicts(in ConflictInput) ConflictAnalysis {
  c.analyzeCrawlDirectives()
  c.analyzeCanonicalRedirects()
  c.analyzeSitemap()
+ c.result.Severity=SummarizeConflictSeverity(c.result.Findings)
  return c.result
 }
 
