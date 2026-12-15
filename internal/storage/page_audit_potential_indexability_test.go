@@ -32,10 +32,15 @@ func TestStoredPotentialIndexability(t *testing.T){
  get:=func(now time.Time)map[string]PageConflictObservation{t.Helper();v,e:=db.PageConflictObservations(ctx,id,now);if e!=nil{t.Fatal(e)};return v}
  first:=get(time.Now())
  if len(first)!=3||first[a].Potential.Googlebot.Status!=pageaudit.PotentialIndexable||first[a].Potential.Yandex.Status!=pageaudit.PotentialNoindex||first[b].Potential.Googlebot.Status!=pageaudit.PotentialUnknown||first[c].Potential.Googlebot.Status!=pageaudit.PotentialUnknown{t.Fatalf("initial %+v",first)}
+ summary,e:=db.PotentialIndexabilitySummary(ctx,id,time.Now())
+ if e!=nil{t.Fatal(e)}
+ if summary.Total!=3||summary.Checked!=2||summary.Unchecked!=1||summary.Googlebot.Indexable!=1||summary.Googlebot.Unknown!=2||summary.Yandex.Noindex!=1||summary.Yandex.Unknown!=2{t.Fatalf("initial summary %+v",summary)}
  if first[a].Potential.Googlebot.Incomplete||!first[b].Potential.Googlebot.Incomplete||!first[c].Potential.Googlebot.Incomplete{t.Fatal("completeness")}
  recordRules("User-agent: Googlebot\nDisallow: /a\nUser-agent: *\nAllow: /")
  second:=get(time.Now())
  if second[a].Potential.Googlebot.Status!=pageaudit.PotentialCrawlBlocked||second[a].Potential.Yandex.Status!=pageaudit.PotentialNoindex||second[a].CheckedAt!=first[a].CheckedAt{t.Fatalf("changed robots %+v",second[a])}
+ changed:=SummarizePotentialIndexability(second)
+ if changed.Googlebot.CrawlBlocked!=1||changed.Googlebot.Indexable!=0||changed.Yandex.Noindex!=1{t.Fatalf("changed summary %+v",changed)}
  stale:=get(time.Now().Add(25*time.Hour))
  if stale[a].Potential.Googlebot.Status!=pageaudit.PotentialUnknown||!stale[a].Potential.Googlebot.Incomplete{t.Fatalf("stale robots %+v",stale[a])}
  save(PageAuditResult{URL:a,Error:"timeout"})
@@ -50,4 +55,5 @@ func TestStoredPotentialIndexability(t *testing.T){
  final:=get(time.Now())
  if len(final)!=2{t.Fatalf("removed sitemap member %+v",final)}
  if _,ok:=final[b];ok{t.Fatal("removed member still present")}
+ if v:=SummarizePotentialIndexability(final);v.Total!=2||v.Checked!=1||v.Unchecked!=1{t.Fatalf("final summary %+v",v)}
 }
