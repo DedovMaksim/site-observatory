@@ -71,3 +71,29 @@ func TestPageTraceDistinctPathsAndQueries(t *testing.T){
  got,err:=fetchPageTrace(context.Background(),"https://example.com/a",c)
  if err!=nil||got.Loop||calls!=4||len(got.Hops)!=3{t.Fatalf("trace %+v calls %d err %v",got,calls,err)}
 }
+
+func TestPageTraceRedirectLength(t *testing.T){
+ for _,count:=range []int{0,1,2,3,4,5,6}{
+  t.Run(fmt.Sprint(count),func(t *testing.T){
+   calls:=0
+   routes:=map[string]struct{code int;location string}{}
+   for i:=0;i<count;i++{routes[fmt.Sprintf("https://example.com/p%d",i)]=struct{code int;location string}{301,fmt.Sprintf("/p%d",i+1)}}
+   routes[fmt.Sprintf("https://example.com/p%d",count)]=struct{code int;location string}{200,""}
+   got,err:=fetchPageTrace(context.Background(),"https://example.com/p0",traceClient(routes,&calls))
+   d:=got.RedirectLength()
+   if count<=MaxRedirects{
+    if err!=nil||d.Observed!=count||d.Followed!=count||d.LimitReached||got.Status!=200||calls!=count+1{t.Fatalf("trace %+v length %+v calls %d err %v",got,d,calls,err)}
+   }else{
+    if !errors.Is(err,ErrRedirectLimit)||!d.LimitReached||d.Observed!=MaxRedirects+1||d.Followed!=MaxRedirects||calls!=MaxRedirects+1||got.Loop{t.Fatalf("trace %+v length %+v calls %d err %v",got,d,calls,err)}
+   }
+   if d.Long!=(count>=LongRedirectThreshold){t.Fatalf("unexpected long flag %+v",d)}
+  })
+ }
+}
+func TestPageTracePolicyRejectionIsNotLimit(t *testing.T){
+ calls:=0
+ c:=traceClient(map[string]struct{code int;location string}{"https://example.com/a":{301,"https://other.example/b"}},&calls)
+ got,err:=fetchPageTrace(context.Background(),"https://example.com/a",c)
+ d:=got.RedirectLength()
+ if err==nil||d.LimitReached||d.Long||d.Observed!=1||d.Followed!=0{t.Fatalf("trace %+v length %+v err %v",got,d,err)}
+}

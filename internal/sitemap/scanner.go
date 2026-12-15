@@ -21,6 +21,7 @@ const (
  MaxSitemapFiles = 60
  MaxURLs = 20000
  MaxFileBytes = 12 << 20
+ MaxRedirects = 4
 )
 type Result struct {
  URLs []string
@@ -77,7 +78,7 @@ func newClient(host string)*http.Client{
  return &http.Client{
   Timeout:12*time.Second,Transport:transport,
   CheckRedirect:func(req *http.Request,via []*http.Request)error{
-   if len(via)>4{return errors.New("too many sitemap redirects")}
+   if len(via)>MaxRedirects{return ErrRedirectLimit}
    _,err:=validateURL(req.URL.String(),host);return err
   },
  }

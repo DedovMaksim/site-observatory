@@ -27,9 +27,28 @@ type PageTrace struct {
  Hops []RedirectHop
  Loop bool
  LoopURL string
+ LimitReached bool
 }
 
 var ErrRedirectLoop = errors.New("page redirect loop detected")
+var ErrRedirectLimit = errors.New("too many sitemap redirects")
+
+// LongRedirectThreshold is a diagnostic threshold, not a network limit.
+const LongRedirectThreshold = 3
+
+// RedirectLength reports observed redirects separately from permitted hops.
+// A rejected destination contributes to Observed, but not Followed.
+type RedirectLength struct {
+ Observed, Followed int
+ Long, LimitReached bool
+}
+
+func (p PageTrace) RedirectLength() RedirectLength {
+ d:=RedirectLength{Observed:len(p.Hops),LimitReached:p.LimitReached}
+ for _,hop:=range p.Hops{if hop.Followed{d.Followed++}}
+ d.Long=d.Observed>=LongRedirectThreshold
+ return d
+}
 
 // FetchPageTrace observes redirects during page fetching, preserving
 // the existing timeout, DNS protections, and redirect limit.
@@ -54,7 +73,8 @@ func fetchPageTrace(ctx context.Context,pageURL string,base *http.Client)(PageTr
   if len(via)>0{hop.From=via[len(via)-1].URL.String()}
   if next.Response!=nil{hop.Status=next.Response.StatusCode}
   var e error
-  if policy!=nil{e=policy(next,via)}else if len(via)>=10{e=errors.New("stopped after 10 redirects")}
+  if policy!=nil{e=policy(next,via)}else if len(via)>=10{e=ErrRedirectLimit}
+  if errors.Is(e,ErrRedirectLimit){out.LimitReached=true}
   // Detect repeated destinations within this request chain. Preserve a
   // policy rejection when it has already occurred, but record the loop.
   key:=redirectKey(next.URL.String())
