@@ -30,6 +30,7 @@ func ParseRules(source string) RuleSet {
  var out RuleSet
  if len(source)>maxBytes||!utf8.ValidString(source){out.Incomplete=true;return out}
  source=strings.TrimPrefix(source,"\uFEFF")
+ if strings.HasPrefix(strings.TrimSpace(source),"<"){out.Incomplete=true;return out}
  source=strings.ReplaceAll(strings.ReplaceAll(source,"\r\n","\n"),"\r","\n")
  scanner:=bufio.NewScanner(strings.NewReader(source))
  scanner.Buffer(make([]byte,4096),maxBytes+1)

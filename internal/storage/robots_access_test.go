@@ -32,3 +32,24 @@ func TestStoredRobotsAccess(t *testing.T){
  if err=db.ConfigureRobots(id,false);err!=nil{t.Fatal(err)}
  if got:=load(time.Now()).Evaluate(raw);got.Reason!="disabled"{t.Fatalf("disabled %+v",got)}
 }
+
+func TestRobotsAccessMonitorChange(t *testing.T){
+ db,err:=Open(filepath.Join(t.TempDir(),"origin.db"));if err!=nil{t.Fatal(err)};defer db.Close()
+ ctx:=context.Background()
+ id,err:=db.CreateMonitor("Example","https://example.com",60,10,true);if err!=nil{t.Fatal(err)}
+ if err=db.ConfigureRobots(id,true);err!=nil{t.Fatal(err)}
+ if err=db.RecordRobotsForSite(ctx,id,"https://example.com","User-agent: *\nDisallow: /");err!=nil{t.Fatal(err)}
+ if _,err=db.Exec("UPDATE monitors SET url=? WHERE id=?","https://new.example.com",id);err!=nil{t.Fatal(err)}
+ load:=func()RobotsAccessEvaluator{t.Helper();e,err:=db.LoadRobotsAccess(ctx,id,time.Now());if err!=nil{t.Fatal(err)};return e}
+ if got:=load().Evaluate("https://new.example.com/a");got.Reason!="origin_changed"{t.Fatalf("changed %+v",got)}
+ if err=db.RecordRobotsForSite(ctx,id,"https://new.example.com","");err!=nil{t.Fatal(err)}
+ if err=db.RecordRobotsForSite(ctx,id,"https://example.com","User-agent: *\nDisallow: /");err!=nil{t.Fatal(err)}
+ if err=db.RecordRobotsErrorForSite(ctx,id,"https://example.com",errors.New("old failure"));err!=nil{t.Fatal(err)}
+ if got:=load().Evaluate("https://new.example.com/a");got.All.Status!="allowed"{t.Fatalf("old observation %+v",got)}
+}
+func TestRobotsOriginPorts(t *testing.T){
+ if robotsOrigin("https://EXAMPLE.com:0443/a")!=robotsOrigin("https://example.com"){t.Fatal("default port mismatch")}
+ for _,raw:=range []string{"https://example.com:","https://example.com:0","https://example.com:65536"}{
+  if robotsOrigin(raw)!=""{t.Fatalf("invalid origin %q",raw)}
+ }
+}

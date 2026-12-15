@@ -87,11 +87,19 @@ func(d *DB) DueRobots(now time.Time,limit int)([]RobotsState,error){
  return list,rows.Err()
 }
 func (d *DB) RecordRobotsError(ctx context.Context,id int64,readErr error)error{
+ return d.recordRobotsError(ctx,id,"",readErr)
+}
+
+func (d *DB) RecordRobotsErrorForSite(ctx context.Context,id int64,siteURL string,readErr error)error{
+ return d.recordRobotsError(ctx,id,siteURL,readErr)
+}
+
+func (d *DB) recordRobotsError(ctx context.Context,id int64,expectedSite string,readErr error)error{
  tx,err:=d.BeginTx(ctx,nil);if err!=nil{return err}
  defer tx.Rollback()
- var previous,name string;var enabled int
- if err=tx.QueryRowContext(ctx,`SELECT r.status,m.name,r.enabled FROM robots_settings r JOIN monitors m ON m.id=r.monitor_id WHERE r.monitor_id=?`,id).Scan(&previous,&name,&enabled);err!=nil{return err}
- if enabled==0{return nil}
+ var previous,name,siteURL string;var enabled int
+ if err=tx.QueryRowContext(ctx,`SELECT r.status,m.name,r.enabled,m.url FROM robots_settings r JOIN monitors m ON m.id=r.monitor_id WHERE r.monitor_id=?`,id).Scan(&previous,&name,&enabled,&siteURL);err!=nil{return err}
+ if enabled==0||expectedSite!=""&&expectedSite!=siteURL{return nil}
  now:=time.Now().UTC()
  reason:=readErr.Error()
  if len(reason)>450{reason=reason[:450]}

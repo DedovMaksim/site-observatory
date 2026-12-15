@@ -5,6 +5,7 @@ import (
  "database/sql"
  "net"
  "net/url"
+ "strconv"
  "strings"
  "time"
 
@@ -27,7 +28,10 @@ func robotsOrigin(raw string)string{
  if err!=nil||u.User!=nil||u.Hostname()==""||(u.Scheme!="http"&&u.Scheme!="https"){return ""}
  host:=strings.ToLower(u.Hostname())
  port:=u.Port()
- if port==""{if u.Scheme=="https"{port="443"}else{port="80"}}
+ if strings.HasSuffix(u.Host,":"){return ""}
+ if port==""{if u.Scheme=="https"{port="443"}else{port="80"}}else{
+  n,err:=strconv.Atoi(port);if err!=nil||n<1||n>65535{return ""};port=strconv.Itoa(n)
+ }
  return u.Scheme+"://"+net.JoinHostPort(host,port)
 }
 
