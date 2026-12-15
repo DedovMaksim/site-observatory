@@ -36,6 +36,8 @@ type ConflictTarget struct {
  HTTPStatus int
  RedirectKnown bool
  Redirect bool
+ RedirectLoop bool
+ RedirectLimit bool
  Robots *RobotsDiagnosis
  Crawl CrawlSignals
 }
@@ -84,6 +86,7 @@ func AnalyzeConflicts(in ConflictInput) ConflictAnalysis {
  c.analyzeDeclarations()
  c.analyzeCanonicalNoindex()
  c.analyzeCrawlDirectives()
+ c.analyzeCanonicalRedirects()
  return c.result
 }
 

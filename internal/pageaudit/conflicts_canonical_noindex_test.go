@@ -34,7 +34,8 @@ func TestCanonicalNoindexTargetEvidence(t *testing.T){
   {URL:b,HTTPKnown:true,HTTPStatus:200,RedirectKnown:true},
  }{
   got:=AnalyzeConflicts(ConflictInput{URL:a,ResponseURL:a,ResponseKnown:true,HTTPStatus:200,Canonical:&CanonicalDiagnosis{Status:CanonicalOther,Target:b},Robots:&RobotsDiagnosis{},Target:target})
-  if !got.Incomplete||len(got.Findings)!=0{t.Fatalf("target %+v analysis %+v",target,got)}
+  if !got.Incomplete{t.Fatalf("target %+v analysis %+v",target,got)}
+  for _,f:=range got.Findings{if f.Code=="canonical_target_noindex"{t.Fatalf("unconfirmed noindex: %+v",got)}}
  }
 }
 func TestCanonicalNoindexOutsideHeadNotConfirmed(t *testing.T){
