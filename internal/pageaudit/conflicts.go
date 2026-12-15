@@ -83,6 +83,7 @@ func AnalyzeConflicts(in ConflictInput) ConflictAnalysis {
  if in.Canonical!=nil&&in.Canonical.Status==CanonicalOther&&in.Target==nil{c.result.Incomplete=true}
  c.analyzeDeclarations()
  c.analyzeCanonicalNoindex()
+ c.analyzeCrawlDirectives()
  return c.result
 }
 
