@@ -17,9 +17,11 @@ type canonicalDetailView struct{
  TargetDetails []string
 }
 
-func makeCanonicalDetails(rows map[string]storage.PageConflictObservation)map[string]canonicalDetailView{
- out:=make(map[string]canonicalDetailView,len(rows))
- for raw,row:=range rows{out[raw]=makeCanonicalDetail(row)}
+// Build presentation data only for the current page; the full observations
+// remain available for site-wide summaries and canonical target analysis.
+func makeCanonicalDetails(rows map[string]storage.PageConflictObservation, results []storage.PageAuditResult)map[string]canonicalDetailView{
+ out:=make(map[string]canonicalDetailView,len(results))
+ for _,result:=range results{if row,ok:=rows[result.URL];ok{out[result.URL]=makeCanonicalDetail(row)}}
  return out
 }
 

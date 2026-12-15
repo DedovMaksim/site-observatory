@@ -3,6 +3,7 @@ package web
 import (
  "bytes"
  "html/template"
+ "fmt"
  "strings"
  "testing"
 
@@ -31,4 +32,19 @@ func TestCanonicalDetailRendering(t *testing.T){
  html=render(makeCanonicalDetail(row))
  if !strings.Contains(html,"после перенаправления")||strings.Contains(html,"Сохранённые данные о цели"){t.Fatal(html)}
  if !strings.Contains(render(canonicalDetailView{}),"диагностика Canonical недоступна"){t.Fatal("missing legacy fallback")}
+}
+
+func TestCanonicalDetailsOnlyVisibleResults(t *testing.T){
+ rows:=make(map[string]storage.PageConflictObservation,5000)
+ for i:=0;i<5000;i++{
+  raw:=fmt.Sprintf("https://example.com/%d",i)
+  rows[raw]=storage.PageConflictObservation{Input:pageaudit.ConflictInput{URL:raw,ResponseURL:raw,Canonical:&pageaudit.CanonicalDiagnosis{Status:pageaudit.CanonicalSelf}}}
+ }
+ results:=make([]storage.PageAuditResult,0,26)
+ for i:=100;i<125;i++{results=append(results,storage.PageAuditResult{URL:fmt.Sprintf("https://example.com/%d",i)})}
+ results=append(results,storage.PageAuditResult{URL:"https://example.com/missing"})
+ got:=makeCanonicalDetails(rows,results)
+ if len(got)!=25{t.Fatalf("expected 25 visible details, got %d",len(got))}
+ for _,result:=range results[:25]{if !got[result.URL].Known{t.Fatalf("missing detail for %s",result.URL)}}
+ if len(makeCanonicalDetails(rows,nil))!=0{t.Fatal("empty page should not build details")}
 }
