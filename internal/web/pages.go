@@ -8,6 +8,7 @@ import (
  "net/url"
  "strconv"
  "strings"
+ "time"
  "example.com/site-observatory/internal/storage"
 )
 func(s *Server) pageAudits(w http.ResponseWriter,r *http.Request){
@@ -55,6 +56,9 @@ func(s *Server) pageAuditDetail(w http.ResponseWriter,r *http.Request){
  if e!=nil{http.Error(w,"database error",500);return}
  v:=view{PageManual:progress,PageManualAllowed:monitor.Enabled&&config.Enabled&&sitemap.Enabled&&config.Total>0,PageManualDone:progress.Completed+progress.Skipped,Title:"Аудит страниц",Monitor:monitor,PageAuditPage:page,PageAuditConfig:config,PageAuditIssues:issues,PageFilter:filter,PageSearch:search,PageAuditEvents:events,PageAlertPending:alertPending,PageAlertActive:alertActive}
  v.PageExtendedKnown,v.PageExtendedMissing,v.PageExtendedUnknownChecked,v.PageUnchecked=pageCoverage(config.Total,config.Checked,issues.ExtendedKnown)
+ now:=time.Now().UTC()
+ observations,indexErr:=s.DB.PageConflictObservations(r.Context(),id,now)
+ if indexErr==nil{v.PageIndexability=makePageIndexabilityView(storage.SummarizePotentialIndexability(observations),now)}
  v.PageBefore=page.Page-1
  v.PageAfter=page.Page+1
  s.render(w,r,"pages-detail.html",v)

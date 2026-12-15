@@ -73,6 +73,7 @@ type view struct {
 	PageAuditEvents []storage.PageAuditEvent
 	PageAuditPage storage.PageAuditPage
 	PageAuditIssues storage.PageAuditIssueCounts
+	PageIndexability *pageIndexabilityView
 	PageAuditConfig storage.PageAuditConfig
 	PageExtendedKnown, PageExtendedMissing, PageExtendedUnknownChecked, PageUnchecked int
 	PageManual storage.PageAuditManualProgress

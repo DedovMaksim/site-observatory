@@ -40,6 +40,7 @@
 <p class="muted">Нажмите на карточку, чтобы открыть список страниц. Счётчики относятся только к проверенным URL; ноль не означает, что весь сайт проверен.</p>
 </div>
 
+{{template "seo-indexability.html" .PageIndexability}}
 <div class="card seo-manual-card">
 <div class="cardhead"><h2>Ручной переобход</h2><a href="/pages/{{.Monitor.ID}}?filter={{.PageFilter}}&q={{.PageSearch}}&page={{.PageAuditPage.Page}}">Обновить прогресс</a></div>
 <form data-progress-recrawl-form {{if not .PageManualAllowed}}hidden{{end}} method="post" action="/pages/{{.Monitor.ID}}/recrawl"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="scope" value="site"><input type="hidden" name="filter" value="{{.PageFilter}}"><input type="hidden" name="q" value="{{.PageSearch}}"><input type="hidden" name="page" value="{{.PageAuditPage.Page}}"><button data-progress-recrawl type="submit" {{if and .PageManual.FullSite (gt .PageManual.Pending 0)}}disabled{{end}}>Переобойти сайт</button></form><p data-progress-unavailable class="muted" {{if .PageManualAllowed}}hidden{{end}}>Для запуска включите мониторинг сайта, sitemap и страниц.</p>

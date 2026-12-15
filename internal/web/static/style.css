@@ -304,3 +304,19 @@ html[data-theme=light]{--seo-warning:#895900}
 /* Consistent help icon, independent of system glyph rendering. */
 .page-audit-overview .seo-info-icon{display:block;width:16px;height:16px;flex-shrink:0;pointer-events:none}
 .page-audit-overview .seo-card-help summary:hover,.page-audit-overview .seo-card-help[open] summary{color:var(--ink)}
+
+/* Potential indexability uses neutral counters; green denotes observed eligibility. */
+.seo-indexability-card .cardhead{flex-wrap:wrap;gap:8px}
+.seo-indexability-card .cardhead h2{margin-bottom:0}
+.seo-indexability-card .seo-indexability-caption{font-size:12px}
+.seo-indexability-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.seo-indexability-bot{border:1px solid var(--border);border-radius:8px;background:var(--bg);padding:12px;min-width:0}
+.seo-indexability-bot h3{margin:0 0 6px;font-size:15px}
+.seo-indexability-score{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.seo-indexability-score strong{font-size:26px;line-height:1.2}
+.seo-indexability-bot .page-progress{height:7px;margin:8px 0}
+.seo-indexability-counts{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;font-size:13px;margin:10px 0 0}
+.seo-indexability-counts dt{color:var(--muted);overflow-wrap:anywhere}
+.seo-indexability-counts dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.seo-indexability-card .seo-metric-help summary{color:var(--muted)}
+@media(max-width:620px){.seo-indexability-grid{grid-template-columns:minmax(0,1fr)}}
