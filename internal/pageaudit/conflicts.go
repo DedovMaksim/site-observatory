@@ -87,6 +87,7 @@ func AnalyzeConflicts(in ConflictInput) ConflictAnalysis {
  c.analyzeCanonicalNoindex()
  c.analyzeCrawlDirectives()
  c.analyzeCanonicalRedirects()
+ c.analyzeSitemap()
  return c.result
 }
 
