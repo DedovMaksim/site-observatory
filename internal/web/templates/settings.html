@@ -16,7 +16,7 @@
 <label>Chat ID<input type="text" name="chat_id" value="{{.Telegram.ChatID}}" maxlength="26" placeholder="Например: -1001234567890"></label>
 {{end}}
 <input type="hidden" name="notification_preferences_present" value="1">
-<p class="muted">Общий переключатель управляет отправкой всех автоматических уведомлений. Выбор отдельных категорий сохраняется даже при выключенных уведомлениях. Проверки сайтов продолжаются.</p>
+<p class="muted">Общий переключатель управляет отправкой всех автоматических уведомлений. Выбор отдельных категорий сохраняется даже при выключенных уведомлениях. Проверки сайтов продолжаются. Сообщения выключенных категорий остаются в очереди до повторного включения. Старые сообщения без определённой категории ожидают включения всех категорий.</p>
 <fieldset class="notification-group">
 <legend>Доступность сайтов</legend>
 <label class="check"><input type="checkbox" name="notify_down" {{if .Telegram.NotifyDown}}checked{{end}}> Сообщать о подтверждённом падении</label>

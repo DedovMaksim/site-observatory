@@ -66,6 +66,20 @@ func (d *DB) NextTelegramMessage(ctx context.Context) (TelegramMessage,error) {
  err:=d.QueryRowContext(ctx,`SELECT id,message,attempts,category FROM telegram_outbox WHERE next_attempt_at<=? ORDER BY id LIMIT 1`,time.Now().UTC().Format(time.RFC3339)).Scan(&m.ID,&m.Text,&m.Attempts,&m.Category)
  return m,err
 }
+// NextDeliverableTelegramMessage skips muted categories without changing their
+// retry schedule. Ambiguous pre-migration rows are held if any switch is off.
+// Keep NextTelegramMessage available for inspecting the raw due queue.
+func (d *DB) NextDeliverableTelegramMessage(ctx context.Context) (TelegramMessage,error) {
+ var m TelegramMessage
+ err:=d.QueryRowContext(ctx,`SELECT o.id,o.message,o.attempts,o.category
+ FROM telegram_outbox o CROSS JOIN telegram_settings s CROSS JOIN notification_preferences p
+ WHERE o.next_attempt_at<=? AND s.id=1 AND p.id=1 AND s.enabled=1
+ AND CASE o.category`+notificationCategoryCases+`
+ WHEN 'legacy' THEN (s.notify_down=1 AND s.notify_up=1 AND p.slow=1 AND p.domain=1 AND p.hosting=1 AND p.sitemap=1 AND p.robots=1 AND p.pages=1 AND p.daily_report=1)
+ ELSE 0 END=1 ORDER BY o.id LIMIT 1`,time.Now().UTC().Format(time.RFC3339)).Scan(&m.ID,&m.Text,&m.Attempts,&m.Category)
+ return m,err
+}
+
 func (d *DB) MarkTelegramSent(ctx context.Context,id int64) error {
  _,err:=d.ExecContext(ctx,`DELETE FROM telegram_outbox WHERE id=?`,id)
  return err

@@ -49,10 +49,9 @@ func migrateNotificationPreferences(tx *sql.Tx) error {
 		return err
 	}
 	if columns == 0 {
-		_, err := tx.Exec(`ALTER TABLE telegram_outbox ADD COLUMN category TEXT NOT NULL DEFAULT 'legacy'`)
-		return err
+		if _,err:=tx.Exec(`ALTER TABLE telegram_outbox ADD COLUMN category TEXT NOT NULL DEFAULT 'legacy'`);err!=nil{return err}
 	}
-	return nil
+	return classifyLegacyNotifications(tx)
 }
 
 func (d *DB) GetNotificationPreferences() (NotificationPreferences, error) {
@@ -78,9 +77,7 @@ func saveNotificationPreferences(w notificationSettingsWriter,p NotificationPref
 
 // The same transaction controls both the master and category switches.
 // Unknown categories are never accepted as new notifications.
-const notificationReadyFrom = ` FROM telegram_settings s CROSS JOIN notification_preferences p
- WHERE s.id=1 AND p.id=1 AND s.enabled=1 AND
- CASE ?
+const notificationCategoryCases = `
  WHEN 'down' THEN s.notify_down
  WHEN 'up' THEN s.notify_up
  WHEN 'slow' THEN p.slow
@@ -90,7 +87,11 @@ const notificationReadyFrom = ` FROM telegram_settings s CROSS JOIN notification
  WHEN 'robots' THEN p.robots
  WHEN 'pages' THEN p.pages
  WHEN 'daily_report' THEN p.daily_report
- ELSE 0 END=1 AND (?=0 OR (s.chat_id<>'' AND s.token_ciphertext<>''))`
+ `
+
+const notificationReadyFrom = ` FROM telegram_settings s CROSS JOIN notification_preferences p
+ WHERE s.id=1 AND p.id=1 AND s.enabled=1 AND
+ CASE ?`+notificationCategoryCases+` ELSE 0 END=1 AND (?=0 OR (s.chat_id<>'' AND s.token_ciphertext<>''))`
 
 func notificationReady(ctx context.Context, tx *sql.Tx, category NotificationCategory, requireDirect bool) (bool, error) {
  var n int
@@ -119,4 +120,23 @@ func (d *DB) SaveTelegramPreferences(s TelegramSettings,p NotificationPreference
  if err=saveTelegramSettings(tx,s);err!=nil{return err}
  if err=saveNotificationPreferences(tx,p);err!=nil{return err}
  return tx.Commit()
+}
+
+// The historical queue did not have categories. Recognize only exact message
+// prefixes that the application produced. A report continuation may belong to
+// either hosting or the daily report, so leave it unclassified.
+func classifyLegacyNotifications(tx *sql.Tx) error {
+ const classification = `CASE
+ WHEN message LIKE '🔴 Сайт недоступен:%' OR message LIKE '⚠️ Возможный массовый сбой%' THEN 'down'
+ WHEN message LIKE '🟢 Сайт восстановлен:%' THEN 'up'
+ WHEN message LIKE '🟠 Критическое замедление:%' OR message LIKE '🟢 Скорость ответа восстановлена после критического замедления:%' THEN 'slow'
+ WHEN message LIKE '⚠️ До окончания регистрации домена %' OR message LIKE '🔴 Срок регистрации домена %' THEN 'domain'
+ WHEN message LIKE '🔴 Site Observatory — хостинг%' OR message LIKE '🟠 Site Observatory — хостинг%' OR message LIKE '🟡 Site Observatory — хостинг%' THEN 'hosting'
+ WHEN message LIKE '🔴 Sitemap недоступен:%' OR message LIKE '⚠️ Из sitemap исчезло много URL:%' OR message LIKE '🟢 Sitemap снова доступен:%' THEN 'sitemap'
+ WHEN message LIKE '🔴 robots.txt недоступен:%' OR message LIKE '⚠️ Опасное правило в robots.txt:%' OR message LIKE 'ℹ️ Изменились директивы Sitemap в robots.txt:%' OR message LIKE '🟢 robots.txt снова доступен:%' THEN 'robots'
+ WHEN message LIKE '🔴 Критическая SEO-проблема подтверждена%' OR message LIKE '🟠 Высокая SEO-проблема подтверждена%' OR message LIKE '🟢 Site Observatory: SEO-проблема устранена%' THEN 'pages'
+ WHEN message LIKE '📊 Site Observatory — ежедневный отчёт%' THEN 'daily_report'
+ ELSE NULL END`
+ _,err:=tx.Exec(`UPDATE telegram_outbox SET category=`+classification+` WHERE category='legacy' AND (`+classification+`) IS NOT NULL`)
+ return err
 }
