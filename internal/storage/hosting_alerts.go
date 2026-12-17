@@ -127,9 +127,9 @@ func hostingReportLines(ctx context.Context,tx *sql.Tx,now time.Time)([]string,e
 // A fluctuating balance near a threshold does not generate repeated alerts.
 func(d *DB) QueueHostingAlerts(ctx context.Context,now time.Time,relay bool)error{
  tx,e:=d.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
- var enabled int;var chat,token string
- if e=tx.QueryRowContext(ctx,`SELECT enabled,chat_id,token_ciphertext FROM telegram_settings WHERE id=1`).Scan(&enabled,&chat,&token);e!=nil{return e}
- if enabled!=1||(!relay&&(chat==""||token=="")){return nil}
+ ready,e:=notificationReady(ctx,tx,NotificationHosting,!relay)
+ if e!=nil{return e}
+ if !ready{return nil}
  values,e:=hostingExpiries(ctx,tx,now);if e!=nil{return e}
  for _,v:=range values{
   if !v.Known{continue}
@@ -152,7 +152,7 @@ func(d *DB) QueueHostingAlerts(ctx context.Context,now time.Time,relay bool)erro
   if v.Scope=="beget"{label=fmt.Sprintf("Прогноз Beget: %d дн. до блокировки (по последней проверке)",v.Days)}else if v.Scope=="spaceweb"{label=spaceWebExpiryLabel(v)}else{label="Оплачен до: "+notificationDate(v.Date)+"; "+label}
   msg:=fmt.Sprintf("%s Site Observatory — хостинг\n%s\n%s\nСвязанных сайтов: %d",expiryIcon(v.Days),v.Name,label,v.Count)
   for _,part:=range splitDailyReport([]string{msg}){
-   if _,e=tx.ExecContext(ctx,`INSERT INTO telegram_outbox(message,next_attempt_at) VALUES(?,?)`,part,now.UTC().Format(time.RFC3339));e!=nil{return e}
+   if e=enqueueNotificationAlert(ctx,tx,NotificationHosting,part,now.UTC().Format(time.RFC3339),!relay);e!=nil{return e}
   }
   if _,e=tx.ExecContext(ctx,`INSERT INTO hosting_alert_state(scope,entity_id,cycle,level) VALUES(?,?,?,?) ON CONFLICT(scope,entity_id) DO UPDATE SET cycle=excluded.cycle,level=excluded.level`,scope,v.ID,cycle,level);e!=nil{return e}
  }

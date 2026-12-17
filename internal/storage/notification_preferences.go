@@ -1,6 +1,9 @@
 package storage
 
-import "database/sql"
+import (
+ "context"
+ "database/sql"
+)
 
 // NotificationCategory identifies a message independently of its rendered text.
 // Legacy rows were queued before categories existed; their contents are preserved.
@@ -63,4 +66,39 @@ func (d *DB) SaveNotificationPreferences(p NotificationPreferences) error {
 	_, err := d.Exec(`UPDATE notification_preferences SET slow=?, domain=?, hosting=?, sitemap=?, robots=?, pages=?, daily_report=? WHERE id=1`,
 		p.Slow, p.Domain, p.Hosting, p.Sitemap, p.Robots, p.Pages, p.DailyReport)
 	return err
+}
+
+// The same transaction controls both the master and category switches.
+// Unknown categories are never accepted as new notifications.
+const notificationReadyFrom = ` FROM telegram_settings s CROSS JOIN notification_preferences p
+ WHERE s.id=1 AND p.id=1 AND s.enabled=1 AND
+ CASE ?
+ WHEN 'down' THEN s.notify_down
+ WHEN 'up' THEN s.notify_up
+ WHEN 'slow' THEN p.slow
+ WHEN 'domain' THEN p.domain
+ WHEN 'hosting' THEN p.hosting
+ WHEN 'sitemap' THEN p.sitemap
+ WHEN 'robots' THEN p.robots
+ WHEN 'pages' THEN p.pages
+ WHEN 'daily_report' THEN p.daily_report
+ ELSE 0 END=1 AND (?=0 OR (s.chat_id<>'' AND s.token_ciphertext<>''))`
+
+func notificationReady(ctx context.Context, tx *sql.Tx, category NotificationCategory, requireDirect bool) (bool, error) {
+ var n int
+ err:=tx.QueryRowContext(ctx,`SELECT COUNT(*)`+notificationReadyFrom,category,requireDirect).Scan(&n)
+ return n==1,err
+}
+
+// Return whether a message was actually queued (needed by page alert state).
+func enqueueNotification(ctx context.Context, tx *sql.Tx, category NotificationCategory, message, stamp string, requireDirect bool) (bool,error) {
+ res,err:=tx.ExecContext(ctx,`INSERT INTO telegram_outbox(category,message,next_attempt_at) SELECT ?,?,?`+notificationReadyFrom,category,message,stamp,category,requireDirect)
+ if err!=nil{return false,err}
+ n,err:=res.RowsAffected()
+ return n==1,err
+}
+
+func enqueueNotificationAlert(ctx context.Context, tx *sql.Tx, category NotificationCategory, message, stamp string, requireDirect bool) error {
+ _,err:=enqueueNotification(ctx,tx,category,message,stamp,requireDirect)
+ return err
 }

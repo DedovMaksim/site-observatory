@@ -76,9 +76,7 @@ func (d *DB) RetryTelegram(ctx context.Context,id int64,attempts int) error {
 // EnqueueTelegram is called inside the monitor transaction, ensuring one
 // notification per status transition and no duplicate on repeated failures.
 func EnqueueTelegram(ctx context.Context, tx *sql.Tx, kind, msg string) error {
- column:="notify_down"
- if kind=="UP" {column="notify_up"}
- query:=`INSERT INTO telegram_outbox(message,next_attempt_at) SELECT ?,? FROM telegram_settings WHERE id=1 AND enabled=1 AND `+column+`=1`
- _,err:=tx.ExecContext(ctx,query,msg,time.Now().UTC().Format(time.RFC3339))
- return err
+ category:=NotificationDown
+ if kind=="UP" {category=NotificationUp}
+ return enqueueNotificationAlert(ctx,tx,category,msg,time.Now().UTC().Format(time.RFC3339),false)
 }

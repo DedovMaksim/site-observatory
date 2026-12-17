@@ -23,6 +23,11 @@ func TestDomainMigrationAndDeduplicatedAlerts(t *testing.T){
  _,err=db.Exec(`UPDATE telegram_settings SET enabled=1,chat_id='123',token_ciphertext='ciphertext' WHERE id=1`)
  if err!=nil{t.Fatal(err)}
  now:=time.Now()
+ if _,err=db.Exec("UPDATE notification_preferences SET domain=0 WHERE id=1");err!=nil{t.Fatal(err)}
+ if err=db.QueueDomainAlerts(context.Background(),now);err!=nil{t.Fatal(err)}
+ var muted int
+ if err=db.QueryRow("SELECT COUNT(*) FROM domain_alerts").Scan(&muted);err!=nil||muted!=0{t.Fatalf("disabled domain marked queued: %d %v",muted,err)}
+ if _,err=db.Exec("UPDATE notification_preferences SET domain=1 WHERE id=1");err!=nil{t.Fatal(err)}
  for i:=0;i<2;i++{if err=db.QueueDomainAlerts(context.Background(),now);err!=nil{t.Fatal(err)}}
  var count int
  if err=db.QueryRow(`SELECT COUNT(*) FROM telegram_outbox`).Scan(&count);err!=nil||count!=1{t.Fatalf("alerts count %d %v",count,err)}

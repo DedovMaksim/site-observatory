@@ -101,8 +101,7 @@ func recordCriticalSlow(ctx context.Context,tx *sql.Tx,id int64,name,target,stat
   if _,e:=tx.ExecContext(ctx,"INSERT INTO slow_check_samples(check_id,threshold_ms,critical_confirmed) VALUES(?,?,?)",checkID,threshold,confirmed);e!=nil{return e}
  }
  if message!=""{
-  _,e:=tx.ExecContext(ctx,`INSERT INTO telegram_outbox(message,next_attempt_at) SELECT ?,? FROM telegram_settings WHERE id=1 AND enabled=1`,message,time.Now().UTC().Format(time.RFC3339))
-  return e
+  return enqueueNotificationAlert(ctx,tx,NotificationSlow,message,time.Now().UTC().Format(time.RFC3339),false)
  }
  return nil
 }

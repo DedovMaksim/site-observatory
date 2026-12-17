@@ -76,7 +76,7 @@ func updatePageAlerts(ctx context.Context, tx *sql.Tx, monitorID int64, old, cur
   if !kind.Issue {
    if state=="ACTIVE" && notified==1 {
     message:=fmt.Sprintf("🟢 Site Observatory: SEO-проблема устранена\nСайт: %s\nСтраница: %s\nПроверка: %s",name,current.URL,kind.Description)
-    if err=enqueueSitemapAlert(ctx,tx,message);err!=nil{return err}
+    if err=enqueueNotificationAlert(ctx,tx,NotificationPages,message,now.UTC().Format(time.RFC3339),true);err!=nil{return err}
    }
    if _,err=tx.ExecContext(ctx,`DELETE FROM page_audit_alerts WHERE monitor_id=? AND url=? AND kind=?`,monitorID,current.URL,kind.Name);err!=nil{return err}
    continue
@@ -88,10 +88,9 @@ func updatePageAlerts(ctx context.Context, tx *sql.Tx, monitorID int64, old, cur
     msg:=fmt.Sprintf("%s SEO-проблема подтверждена\nСайт: %s\nURL: %s\nПроблема: %s\nПодтверждена повторной проверкой.",kind.Severity,name,current.URL,kind.Description)
     // Do not send stale alerts if notifications were disabled at the time
     // of confirmation; preserve only the visible alert state.
-    var ready int
-    if err=tx.QueryRowContext(ctx,`SELECT COUNT(*) FROM telegram_settings WHERE id=1 AND enabled=1 AND chat_id<>'' AND token_ciphertext<>''`).Scan(&ready);err!=nil{return err}
-    if ready==1 {if err=enqueueSitemapAlert(ctx,tx,msg);err!=nil{return err}}
-    _,err=tx.ExecContext(ctx,`UPDATE page_audit_alerts SET state='ACTIVE',confirm_at='',notified=? WHERE monitor_id=? AND url=? AND kind=?`,ready,monitorID,current.URL,kind.Name)
+    queued,err:=enqueueNotification(ctx,tx,NotificationPages,msg,now.UTC().Format(time.RFC3339),true)
+    if err!=nil{return err}
+    _,err=tx.ExecContext(ctx,`UPDATE page_audit_alerts SET state='ACTIVE',confirm_at='',notified=? WHERE monitor_id=? AND url=? AND kind=?`,queued,monitorID,current.URL,kind.Name)
     if err!=nil{return err}
    }
   }

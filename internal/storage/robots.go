@@ -106,7 +106,7 @@ func (d *DB) recordRobotsError(ctx context.Context,id int64,expectedSite string,
  _,err=tx.ExecContext(ctx,`UPDATE robots_settings SET status='ERROR',last_error=?,last_checked=?,next_check=? WHERE monitor_id=?`,reason,now.Format(time.RFC3339),now.Add(24*time.Hour).Format(time.RFC3339),id)
  if err!=nil{return err}
  if previous!="ERROR"{
-  if err=enqueueSitemapAlert(ctx,tx,fmt.Sprintf("🔴 robots.txt недоступен: %s\nОшибка: %s",name,reason));err!=nil{return err}
+  if err=enqueueRobotsAlert(ctx,tx,fmt.Sprintf("🔴 robots.txt недоступен: %s\nОшибка: %s",name,reason));err!=nil{return err}
   if err=insertRobotsChange(ctx,tx,id,"ERROR",reason,now);err!=nil{return err}
  }
  return tx.Commit()
@@ -144,17 +144,17 @@ func (d *DB) recordRobots(ctx context.Context,id int64,source,expectedSite strin
   if err=insertRobotsChange(ctx,tx,id,"CHANGED",detail,now);err!=nil{return err}
   if critical:=robots.AddedRootBlocks(previous,parsed);len(critical)>0 {
    text:=fmt.Sprintf("⚠️ Опасное правило в robots.txt: %s\nНовый Disallow: / для User-agent: %s\nПроверьте директивы Allow и правила индексации.",name,strings.Join(critical,", "))
-   if err=enqueueSitemapAlert(ctx,tx,text);err!=nil{return err}
+   if err=enqueueRobotsAlert(ctx,tx,text);err!=nil{return err}
    if err=insertRobotsChange(ctx,tx,id,"ROOT_BLOCK",strings.Join(critical,", "),now);err!=nil{return err}
   }
   if robots.SitemapChanged(previous,parsed) {
    if err=insertRobotsChange(ctx,tx,id,"SITEMAP",fmt.Sprintf("Sitemap: %s → %s",strings.Join(previous.SitemapURLs,", "),strings.Join(parsed.SitemapURLs,", ")),now);err!=nil{return err}
-   if err=enqueueSitemapAlert(ctx,tx,fmt.Sprintf("ℹ️ Изменились директивы Sitemap в robots.txt: %s",name));err!=nil{return err}
+   if err=enqueueRobotsAlert(ctx,tx,fmt.Sprintf("ℹ️ Изменились директивы Sitemap в robots.txt: %s",name));err!=nil{return err}
   }
  }
  if oldStatus=="ERROR" {
   if err=insertRobotsChange(ctx,tx,id,"RECOVERED","robots.txt снова доступен",now);err!=nil{return err}
-  if err=enqueueSitemapAlert(ctx,tx,fmt.Sprintf("🟢 robots.txt снова доступен: %s",name));err!=nil{return err}
+  if err=enqueueRobotsAlert(ctx,tx,fmt.Sprintf("🟢 robots.txt снова доступен: %s",name));err!=nil{return err}
  }
  _,err=tx.ExecContext(ctx,`UPDATE robots_settings SET status='OK',last_error='',last_checked=?,next_check=?,content=?,sitemap_list=?,root_blocks=?,has_baseline=1 WHERE monitor_id=?`,
   now.Format(time.RFC3339),now.Add(24*time.Hour).Format(time.RFC3339),source,strings.Join(parsed.SitemapURLs,"\n"),strings.Join(parsed.RootBlocks,", "),id)
@@ -172,4 +172,8 @@ func(d *DB) RobotsChanges(id int64)([]RobotsChange,error){
  list:=[]RobotsChange{}
  for rows.Next(){var v RobotsChange;if e=rows.Scan(&v.At,&v.Kind,&v.Detail);e!=nil{return nil,e};list=append(list,v)}
  return list,rows.Err()
+}
+
+func enqueueRobotsAlert(ctx context.Context, tx *sql.Tx, message string) error {
+ return enqueueNotificationAlert(ctx,tx,NotificationRobots,message,time.Now().UTC().Format(time.RFC3339),true)
 }

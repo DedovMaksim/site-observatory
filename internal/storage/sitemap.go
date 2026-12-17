@@ -211,11 +211,7 @@ func (d *DB) SitemapChanges(id int64,limit int)([]SitemapChange,error){
 }
 
 func enqueueSitemapAlert(ctx context.Context,tx *sql.Tx,message string)error {
- // Keep sitemap notifications in the same durable Telegram outbox as downtime
- // notifications; disabled/unconfigured bots never accumulate old alerts.
- _,err:=tx.ExecContext(ctx,`INSERT INTO telegram_outbox(message,next_attempt_at)
- SELECT ?,? FROM telegram_settings WHERE id=1 AND enabled=1 AND chat_id<>'' AND token_ciphertext<>''`,message,time.Now().UTC().Format(time.RFC3339))
- return err
+ return enqueueNotificationAlert(ctx,tx,NotificationSitemap,message,time.Now().UTC().Format(time.RFC3339),true)
 }
 type SitemapSnapshot struct{
  CheckedAt string

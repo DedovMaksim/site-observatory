@@ -109,3 +109,22 @@ func TestPageAlertDBErrorIsPropagated(t *testing.T){
  if err:=db.Close();err!=nil && !errors.Is(err,context.Canceled){t.Fatal(err)}
  if err:=db.SavePageAudit(context.Background(),id,PageAuditResult{URL:url,Status:500});err==nil{t.Fatal("expected closed database error")}
 }
+
+func TestPageNotificationPreferencePreservesAlertState(t *testing.T) {
+ db,id,url:=newPageAlertTestDB(t)
+ if _,err:=db.Exec("UPDATE notification_preferences SET pages=0 WHERE id=1");err!=nil{t.Fatal(err)}
+ savePageForAlert(t,db,id,url,200,"Healthy",false)
+ savePageForAlert(t,db,id,url,404,"",false)
+ forcePageConfirmationDue(t,db,id)
+ savePageForAlert(t,db,id,url,404,"",false)
+ if pending,active,err:=db.PageAuditAlertSummary(id);err!=nil||pending!=0||active!=1{t.Fatalf("alert state: %d %d %v",pending,active,err)}
+ if n:=alertMessageCount(t,db);n!=0{t.Fatalf("disabled page alert: %d",n)}
+ if _,err:=db.Exec("UPDATE notification_preferences SET pages=1 WHERE id=1");err!=nil{t.Fatal(err)}
+ savePageForAlert(t,db,id,url,200,"Healthy",false)
+ if n:=alertMessageCount(t,db);n!=0{t.Fatalf("recovery without original message: %d",n)}
+ savePageForAlert(t,db,id,url,404,"",false)
+ forcePageConfirmationDue(t,db,id)
+ savePageForAlert(t,db,id,url,404,"",false)
+ msg,err:=db.NextTelegramMessage(context.Background())
+ if err!=nil||msg.Category!=NotificationPages{t.Fatalf("page category: %+v %v",msg,err)}
+}
