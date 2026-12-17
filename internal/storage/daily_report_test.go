@@ -19,6 +19,9 @@ func TestDailyReportQueue(t *testing.T){
 	if err=db.SaveDomainManual("example.com","2026-12-02");err!=nil{t.Fatal(err)}
 	now:=time.Date(2026,12,1,9,0,0,0,time.FixedZone("MSK",3*3600))
 	if done,e:=db.QueueDailyReport(ctx,now,false,"");e!=nil||done{t.Fatalf("unconfigured direct: %v %v",done,e)}
+	if _,err=db.Exec("UPDATE notification_preferences SET daily_report=0 WHERE id=1");err!=nil{t.Fatal(err)}
+	if done,e:=db.QueueDailyReport(ctx,now,true,"");e!=nil||done{t.Fatalf("disabled daily report: %v %v",done,e)}
+	if _,err=db.Exec("UPDATE notification_preferences SET daily_report=1 WHERE id=1");err!=nil{t.Fatal(err)}
 	if done,e:=db.QueueDailyReport(ctx,now,true,"https://panel.example");e!=nil||!done{t.Fatalf("relay: %v %v",done,e)}
 	var msg string
 	if err=db.QueryRow("SELECT message FROM telegram_outbox").Scan(&msg);err!=nil{t.Fatal(err)}

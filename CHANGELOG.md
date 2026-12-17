@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.11.1 — Notification Preferences
+
+### Added
+- Nine independent Telegram notification categories grouped on the Settings page.
+- Persisted SQLite preferences, atomic form saves, and category-aware notification enqueueing and delivery.
+- A paused category retains its existing messages and retry schedule without blocking enabled categories.
+- Legacy outbox classification for recognized message prefixes, with conservative handling of ambiguous messages.
+
+### Compatibility and verification
+- Additive migration preserves existing credentials, master and DOWN/UP settings, and queued messages. New category switches default to enabled.
+- Turning off notifications does not stop monitoring, incident tracking or SEO checks. Manual test messages remain available with a configured transport.
+- Regression tests cover independent switches, SQLite migration and rollback, queue preservation and restart, direct/Relay delivery with local HTTP test servers, and form validation.
+- No changes to the notification transport configuration, REST/MCP interfaces or crawl limits. Existing transport eligibility rules remain unchanged. Live VDS verification and actual Telegram delivery remain to be tested.
+
 ## v0.11.0 — SEO Indexability
 
 ### Added

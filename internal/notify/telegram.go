@@ -141,7 +141,7 @@ func (t *Telegram) process(ctx context.Context) {
   return
  }
  s,err:=t.DB.GetTelegram();if err!=nil || !s.Enabled || (!t.UsingRelay() && (s.EncryptedToken=="" || s.ChatID=="")) {return}
- m,err:=t.DB.NextTelegramMessage(ctx);if err!=nil{return}
+ m,err:=t.DB.NextDeliverableTelegramMessage(ctx);if err!=nil{return}
  sendCtx,cancel:=context.WithTimeout(ctx,12*time.Second)
  err=t.Send(sendCtx,s,m.Text)
  cancel()

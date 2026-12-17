@@ -14,6 +14,9 @@ func TestHostingAlertsDeduplicate(t *testing.T){
  count:=func(want int){t.Helper();var n int;if e:=db.QueryRow("SELECT COUNT(*) FROM telegram_outbox").Scan(&n);e!=nil||n!=want{t.Fatalf("outbox=%d want %d: %v",n,want,e)}}
  ctx:=context.Background()
  if e=db.QueueHostingAlerts(ctx,now,false);e!=nil{t.Fatal(e)};count(0)
+ if _,e=db.Exec("UPDATE notification_preferences SET hosting=0 WHERE id=1");e!=nil{t.Fatal(e)}
+ if e=db.QueueHostingAlerts(ctx,now,true);e!=nil{t.Fatal(e)};count(0)
+ if _,e=db.Exec("UPDATE notification_preferences SET hosting=1 WHERE id=1");e!=nil{t.Fatal(e)}
  for i:=0;i<2;i++{if e=db.QueueHostingAlerts(ctx,now,true);e!=nil{t.Fatal(e)}}
  count(2)
  if e=db.QueueHostingAlerts(ctx,now.Add(7*24*time.Hour),true);e!=nil{t.Fatal(e)};count(3)

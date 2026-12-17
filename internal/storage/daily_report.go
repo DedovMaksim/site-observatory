@@ -20,16 +20,15 @@ func (d *DB) QueueDailyReport(ctx context.Context, now time.Time, relay bool, pu
 	var exists int
 	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM daily_reports WHERE report_date=?`, day).Scan(&exists); err != nil { return false, err }
 	if exists != 0 { return true, nil }
-	var enabled int
-	var chat, token string
-	if err = tx.QueryRowContext(ctx, `SELECT enabled,chat_id,token_ciphertext FROM telegram_settings WHERE id=1`).Scan(&enabled,&chat,&token); err != nil { return false, err }
-	if enabled != 1 || (!relay && (chat == "" || token == "")) { return false, nil }
+	ready, err := notificationReady(ctx, tx, NotificationDailyReport, !relay)
+	if err != nil { return false, err }
+	if !ready { return false, nil }
 	lines, err := dailyReportLines(ctx, tx, now, publicURL)
 	if err != nil { return false, err }
 	stamp := now.UTC().Format(time.RFC3339)
 	if _, err = tx.ExecContext(ctx, `INSERT INTO daily_reports(report_date,queued_at) VALUES(?,?)`,day,stamp); err != nil { return false, err }
 	for _, part := range splitDailyReport(lines) {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO telegram_outbox(message,next_attempt_at) VALUES(?,?)`,part,stamp); err != nil { return false, err }
+		if err = enqueueNotificationAlert(ctx, tx, NotificationDailyReport, part, stamp, !relay); err != nil { return false, err }
 	}
 	if err = tx.Commit(); err != nil { return false, err }
 	return true, nil

@@ -109,3 +109,26 @@ func TestPageAlertDBErrorIsPropagated(t *testing.T){
  if err:=db.Close();err!=nil && !errors.Is(err,context.Canceled){t.Fatal(err)}
  if err:=db.SavePageAudit(context.Background(),id,PageAuditResult{URL:url,Status:500});err==nil{t.Fatal("expected closed database error")}
 }
+
+func TestPageNotificationPreferencePreservesAlertState(t *testing.T) {
+ db,id,url:=newPageAlertTestDB(t)
+ if _,err:=db.Exec("UPDATE notification_preferences SET pages=0 WHERE id=1");err!=nil{t.Fatal(err)}
+ savePageForAlert(t,db,id,url,200,"Healthy",false)
+ savePageForAlert(t,db,id,url,404,"",false)
+ forcePageConfirmationDue(t,db,id)
+ savePageForAlert(t,db,id,url,404,"",false)
+ // The public summary counts only notified active alerts, so inspect the
+ // underlying confirmation state to verify that a muted issue is retained.
+ var state string
+ var notified int
+ if err:=db.QueryRow("SELECT state,notified FROM page_audit_alerts WHERE monitor_id=? AND url=? AND kind='HTTP'",id,url).Scan(&state,&notified);err!=nil||state!="ACTIVE"||notified!=0{t.Fatalf("alert state: %s %d %v",state,notified,err)}
+ if n:=alertMessageCount(t,db);n!=0{t.Fatalf("disabled page alert: %d",n)}
+ if _,err:=db.Exec("UPDATE notification_preferences SET pages=1 WHERE id=1");err!=nil{t.Fatal(err)}
+ savePageForAlert(t,db,id,url,200,"Healthy",false)
+ if n:=alertMessageCount(t,db);n!=0{t.Fatalf("recovery without original message: %d",n)}
+ savePageForAlert(t,db,id,url,404,"",false)
+ forcePageConfirmationDue(t,db,id)
+ savePageForAlert(t,db,id,url,404,"",false)
+ msg,err:=db.NextTelegramMessage(context.Background())
+ if err!=nil||msg.Category!=NotificationPages{t.Fatalf("page category: %+v %v",msg,err)}
+}

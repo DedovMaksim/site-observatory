@@ -18,7 +18,9 @@ var telegramChatID = regexp.MustCompile(`^-?[0-9]{1,25}$`)
 func (s *Server) telegramView(title, message, failure string) (view,error) {
  settings,err:=s.DB.GetTelegram()
  if err!=nil {return view{},err}
- return view{Title:title,AppVersion:version.Current,Platform:runtime.GOOS+"/"+runtime.GOARCH,Telegram:settings,TokenConfigured:settings.EncryptedToken!="",RelayEnabled:s.Notify.UsingRelay(),Message:message,Error:failure},nil
+ prefs,err:=s.DB.GetNotificationPreferences()
+ if err!=nil {return view{},err}
+ return view{Title:title,AppVersion:version.Current,Platform:runtime.GOOS+"/"+runtime.GOARCH,Telegram:settings,NotificationPreferences:prefs,TokenConfigured:settings.EncryptedToken!="",RelayEnabled:s.Notify.UsingRelay(),Message:message,Error:failure},nil
 }
 func (s *Server) settings(w http.ResponseWriter,r *http.Request) {
  v,err:=s.telegramView("Настройки Telegram","","")
@@ -48,7 +50,22 @@ func (s *Server) saveTelegram(w http.ResponseWriter,r *http.Request) {
  if original.Enabled && !s.Notify.UsingRelay() && (original.ChatID=="" || original.EncryptedToken=="") {
   s.settingsError(w,r,"Для включения уведомлений укажите Bot Token и Chat ID");return
  }
- if err=s.DB.SaveTelegram(original);err!=nil {http.Error(w,"database error",500);return}
+ // An older form without the marker must not reset new preferences.
+ if r.PostForm.Get("notification_preferences_present")=="1" {
+  p:=storage.NotificationPreferences{
+   Slow:r.PostForm.Get("notify_slow")=="on",
+   Domain:r.PostForm.Get("notify_domain")=="on",
+   Hosting:r.PostForm.Get("notify_hosting")=="on",
+   Sitemap:r.PostForm.Get("notify_sitemap")=="on",
+   Robots:r.PostForm.Get("notify_robots")=="on",
+   Pages:r.PostForm.Get("notify_pages")=="on",
+   DailyReport:r.PostForm.Get("notify_daily_report")=="on",
+  }
+  err=s.DB.SaveTelegramPreferences(original,p)
+ }else{
+  err=s.DB.SaveTelegram(original)
+ }
+ if err!=nil {http.Error(w,"database error",500);return}
  v,err:=s.telegramView("Настройки Telegram","Настройки сохранены","")
  if err!=nil {http.Error(w,"database error",500);return}
  s.render(w,r,"settings.html",v)
