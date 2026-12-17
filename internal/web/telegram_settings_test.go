@@ -89,3 +89,35 @@ func TestNotificationSettingsFormSavesAllCategories(t *testing.T) {
  submit(url.Values{"notification_preferences_present":{"1"}})
  if got,e:=db.GetNotificationPreferences();e!=nil||got!=(storage.NotificationPreferences{}){t.Fatalf("all unchecked: %+v %v",got,e)}
 }
+
+func TestDirectNotificationFormValidationDoesNotPartiallySave(t *testing.T) {
+ t.Setenv("RELAY_URL","")
+ t.Setenv("RELAY_SECRET","")
+ dir:=t.TempDir()
+ db,err:=storage.Open(filepath.Join(dir,"test.db"));if err!=nil{t.Fatal(err)}
+ defer db.Close()
+ n,err:=notify.New(db,dir);if err!=nil{t.Fatal(err)}
+ token,err:=n.Encrypt("123:sample");if err!=nil{t.Fatal(err)}
+ old:=storage.TelegramSettings{Enabled:true,NotifyDown:true,NotifyUp:true,ChatID:"-123",EncryptedToken:token}
+ original:=storage.NotificationPreferences{Domain:true,Pages:true}
+ if err=db.SaveTelegramPreferences(old,original);err!=nil{t.Fatal(err)}
+ tmpl,err:=template.New("base").Funcs(pageTemplateFuncs()).ParseFS(assets,"templates/*.html");if err!=nil{t.Fatal(err)}
+ s:=&Server{DB:db,Notify:n,templates:tmpl}
+ submit:=func(chat,bot string,want int){
+  t.Helper()
+  req:=httptest.NewRequest("POST","/settings/telegram",nil)
+  req.PostForm=url.Values{"notification_preferences_present":{"1"},"enabled":{"on"},"notify_robots":{"on"},"chat_id":{chat},"bot_token":{bot}}
+  w:=httptest.NewRecorder()
+  s.saveTelegram(w,req)
+  if w.Code!=want{t.Fatalf("status %d want %d",w.Code,want)}
+  if strings.Contains(w.Body.String(),token)||strings.Contains(w.Body.String(),"123:sample"){t.Fatal("bot credential leaked")}
+ }
+ submit("invalid","",400)
+ submit("-123","invalid",400)
+ if got,e:=db.GetTelegram();e!=nil||got!=old{t.Fatalf("invalid form changed Telegram settings: %v",e)}
+ if got,e:=db.GetNotificationPreferences();e!=nil||got!=original{t.Fatalf("invalid form changed preferences: %+v %v",got,e)}
+ submit("-123","",200)
+ got,e:=db.GetTelegram()
+ if e!=nil||got.EncryptedToken!=token||got.ChatID!="-123"||!got.Enabled||got.NotifyDown||got.NotifyUp{t.Fatalf("valid save did not preserve existing credentials: %v",e)}
+ if got,e:=db.GetNotificationPreferences();e!=nil||got!=(storage.NotificationPreferences{Robots:true}){t.Fatalf("saved preferences: %+v %v",got,e)}
+}

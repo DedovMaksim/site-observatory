@@ -99,3 +99,57 @@ func TestTelegramWorkerHonorsCategoryPreferences(t *testing.T) {
  check("muted")
  check("")
 }
+
+func TestDirectTelegramPreferencesSurviveRestartAndManualTest(t *testing.T) {
+ t.Setenv("RELAY_URL","")
+ t.Setenv("RELAY_SECRET","")
+ dir:=t.TempDir()
+ path:=filepath.Join(dir,"test.db")
+ db,e:=storage.Open(path);if e!=nil{t.Fatal(e)}
+ t.Cleanup(func(){db.Close()})
+ tg,e:=New(db,dir);if e!=nil{t.Fatal(e)}
+ token,e:=tg.Encrypt("123:local_test");if e!=nil{t.Fatal(e)}
+ s:=storage.TelegramSettings{Enabled:true,NotifyDown:true,NotifyUp:true,ChatID:"123",EncryptedToken:token}
+ p,e:=db.GetNotificationPreferences();if e!=nil{t.Fatal(e)}
+ p.DailyReport=false
+ if e=db.SaveTelegramPreferences(s,p);e!=nil{t.Fatal(e)}
+ for _,row:=range []struct{category,message string}{{"daily_report","paused"},{"hosting","allowed"}}{
+  if _,e=db.Exec("INSERT INTO telegram_outbox(category,message,next_attempt_at) VALUES(?,?,?)",row.category,row.message,time.Now().UTC().Add(-time.Hour).Format(time.RFC3339));e!=nil{t.Fatal(e)}
+ }
+ if e=db.Close();e!=nil{t.Fatal(e)}
+ db,e=storage.Open(path);if e!=nil{t.Fatal(e)}
+ tg,e=New(db,dir);if e!=nil{t.Fatal(e)}
+ received:=make(chan string,10)
+ server:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  var body struct{ChatID string `json:"chat_id"`;Text string `json:"text"`}
+  if e:=json.NewDecoder(r.Body).Decode(&body);e!=nil||body.ChatID!="123"{w.WriteHeader(400);return}
+  received<-body.Text
+  w.Header().Set("Content-Type","application/json")
+  _,_=w.Write([]byte(`{"ok":true}`))
+ }))
+ defer server.Close()
+ tg.client=server.Client()
+ tg.apiURL=server.URL
+ ctx:=context.Background()
+ expect:=func(want string){
+  t.Helper()
+  select{
+  case got:=<-received:
+   if got!=want{t.Fatalf("sent %q want %q",got,want)}
+  default:
+   if want!=""{t.Fatalf("expected %q",want)}
+  }
+ }
+ tg.process(ctx);expect("allowed")
+ tg.process(ctx);expect("")
+ s.Enabled=false
+ if e=db.SaveTelegram(s);e!=nil{t.Fatal(e)}
+ if e=tg.Test(ctx);e!=nil{t.Fatal(e)}
+ expect("✅ Site Observatory: тестовое уведомление успешно отправлено.")
+ tg.process(ctx);expect("")
+ p.DailyReport=true
+ s.Enabled=true
+ if e=db.SaveTelegramPreferences(s,p);e!=nil{t.Fatal(e)}
+ tg.process(ctx);expect("paused")
+ tg.process(ctx);expect("")
+}
