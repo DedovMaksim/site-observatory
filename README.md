@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local or HTTPS-backed MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.11.0 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.11.1 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -15,7 +15,7 @@ Site Observatory is a lightweight web application for monitoring the availabilit
 | Area | What it does |
 | --- | --- |
 | **Uptime & incidents** | Checks HTTP/HTTPS endpoints on a schedule, records response codes and latency, calculates 24-hour availability, tracks DOWN/UP incidents and shows charts |
-| **Notifications** | Sends Telegram test messages, outage/recovery alerts and selected technical warnings via a durable queue |
+| **Notifications** | Sends Telegram test messages and nine independently configurable categories of automated notifications via a durable queue |
 | **TLS & DNS** | Tracks certificate verification and expiration, DNS A/AAAA addresses and detected changes |
 | **Domain expiry** | Uses RDAP where available; falls back to TCI WHOIS `paid-till` for .ru/.рф; allows manual expiry overrides and renewal reminders |
 | **Sitemap.xml** | Supports sitemap indexes, nested XML and gzip; detects added/removed URLs and maintains change history |
@@ -243,7 +243,7 @@ export SO_API_KEY
 unset SO_API_KEY SO_API_URL
 ```
 
-For an MCP client such as Orca, configure the executable as a stdio server with no local data argument, and supply SO_API_URL and SO_API_KEY using its environment/secret configuration. Exact client UI and configuration syntax may vary. Alternatively pass `-api https://check.real-site.ru` instead of SO_API_URL; the key must still be supplied through SO_API_KEY. Do not put keys in command-line arguments, committed configuration or chat logs. Restart the MCP process after replacing its executable. The three new tools require server v0.11.0; earlier tools remain available on compatible older servers.
+For an MCP client such as Orca, configure the executable as a stdio server with no local data argument, and supply SO_API_URL and SO_API_KEY using its environment/secret configuration. Exact client UI and configuration syntax may vary. Alternatively pass `-api https://check.real-site.ru` instead of SO_API_URL; the key must still be supplied through SO_API_KEY. Do not put keys in command-line arguments, committed configuration or chat logs. Restart the MCP process after replacing its executable. The three new tools require server v0.11.0 or later; earlier tools remain available on compatible older servers.
 
 Example tool arguments:
 
@@ -336,7 +336,7 @@ go build ./cmd/mcp
 
 GitHub Actions runs static checks, race-enabled tests and cross-builds for Windows AMD64, Linux AMD64 and Linux ARM64. **Passing CI does not replace production smoke tests.**
 
-The project is currently an evolving **v0.11.0 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
+The project is currently an evolving **v0.11.1 Beta**. Future work may include hardened VDS deployment, backup/restore validation, richer audit reporting and additional monitoring integrations.
 
 ## Author and licensing
 
@@ -344,6 +344,25 @@ Developed by **[Maksim Dedov](https://maksimdedov.ru/)**. Source repository: [De
 
 **License:** not selected. The repository is public; no open-source licensing rights should be assumed. A LICENSE file and public release policy can be added separately if the project is published.
 
+
+## Notification preferences (v0.11.1)
+
+Open **Settings → Telegram notifications** and save the desired categories:
+
+| Group | Independent switches |
+| --- | --- |
+| Availability | Confirmed outage (including possible mass outages), recovery, critical slowdown and speed recovery |
+| Domains and hosting | Domain registration expiry, hosting payment expiry |
+| Technical SEO | Sitemap errors and significant changes, robots.txt errors and critical changes, confirmed page SEO issues and recovery |
+| Reports | Daily report |
+
+The master switch pauses all automated notification delivery without changing individual selections. Settings are persisted in SQLite and take effect without restarting the service. Muting notifications does not stop monitoring, incident tracking or SEO history. A manual test message remains available even when automated notifications are off, provided the transport is configured.
+
+New events in a disabled category do not enqueue messages. Already queued messages in that category are held without changing their retry counters or due dates; other categories can continue. Re-enabling a category resumes eligible queued messages, including older ones. A network request that was already started may still finish after a switch change.
+
+On upgrade from v0.11.0, the existing master and outage/recovery switches, encrypted credentials and queued messages are preserved. All seven new category switches default to on. The additive SQLite migration assigns categories to recognizable historical message prefixes; ambiguous older messages (including report continuations that could belong to hosting or the daily report) remain in the queue until all categories are enabled. Nothing is automatically deleted by muting a category. Once queued, alerts are not revalidated against live site conditions before delivery.
+
+Delivery configuration and eligibility rules for existing producers are unchanged. In particular, some legacy domain, sitemap, robots and SEO page alert producers still require stored direct credentials even when Relay is active; changing preferences does not remove that requirement or fix external network connectivity. The daily report scheduler also respects the server-side `DAILY_REPORT_ENABLED` setting.
 
 ## Telegram HTTPS Relay (optional)
 
@@ -358,7 +377,7 @@ RELAY_SECRET=REPLACE_WITH_YOUR_PRIVATE_RELAY_SECRET
 
 This Relay uses an authenticated `POST` request with `Authorization: Bearer <RELAY_SECRET>`, `Content-Type: application/json`, and the body `{ "text": "notification" }`. The Worker already stores its own Telegram Bot Token and Chat ID: Site Observatory does **not** send its local Bot Token or Chat ID to the Worker. The recipient is therefore configured **on the Worker side**. Relay mode is active only when both environment variables are set; a missing variable prevents service startup rather than silently falling back to direct delivery. Incoming error messages and logs do not include the secret, and HTTP redirects are not followed for Relay requests.
 
-After updating the environment and restarting `site-observatory.service`, open the web **Settings** page and send a test message. Existing Telegram notification settings (enabled, incident and recovery flags), the durable outbox, retries and other site monitoring functions remain unchanged. **Never commit or share `RELAY_SECRET`**. Use a long unique secret and rotate it if exposed.
+After updating the environment and restarting `site-observatory.service`, open the web **Settings** page and send a test message. Existing Telegram notification settings (master switch and per-category preferences), the durable outbox, retries and other site monitoring functions remain unchanged. **Never commit or share `RELAY_SECRET`**. Use a long unique secret and rotate it if exposed.
 
 ## Updating a standard Linux systemd deployment
 
@@ -368,7 +387,7 @@ In Relay mode the Settings page hides direct Bot Token and Chat ID fields, prese
 
 ## Daily Telegram report
 
-Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DAILY_REPORT_ENABLED=false` to disable or `DAILY_REPORT_TIME=HH:MM` to change the schedule. The report uses stored data only, includes domains expiring within 30 days (including overdue and unknown dates), SSL expiry, monitoring statistics and hosting deadlines with separate provider summaries. If the service starts after the scheduled time, today's report is queued once; previous days are not backfilled. The durable queue retries failed delivery. As with other Telegram messages, a network failure after remote acceptance can cause a duplicate delivery. Long reports are split into multiple messages. Reports are independent of DOWN/UP notification switches but respect the main Telegram enabled setting.
+Enabled by default at 09:00 in `APP_TIMEZONE` (default `Europe/Moscow`). Set `DAILY_REPORT_ENABLED=false` to disable or `DAILY_REPORT_TIME=HH:MM` to change the schedule. The report uses stored data only, includes domains expiring within 30 days (including overdue and unknown dates), SSL expiry, monitoring statistics and hosting deadlines with separate provider summaries. If the service starts after the scheduled time, today's report is queued once; previous days are not backfilled. The durable queue retries failed delivery. As with other Telegram messages, a network failure after remote acceptance can cause a duplicate delivery. Long reports are split into multiple messages. Reports are independent of DOWN/UP notification switches but respect the main Telegram enabled setting and the Daily report category. A report that was not queued while disabled may be queued when re-enabled later on the same day. The environment variable controls report generation; to pause delivery of already queued report messages, disable the Daily report category in Settings.
 
 ## Advanced monitoring (v0.9.3)
 
@@ -386,7 +405,7 @@ Open the dedicated Hosting (Хостинги) page at `/hosting`. Create an acco
 
 For Beget shared hosting, create a separate API password in the provider panel if supported; do not disable two-factor authentication or reuse the main account password. Enter the account login when creating the account, then use the Beget API section to verify and connect the password. The adapter uses HTTPS POST for read-only account information and site listing. The daily synchronization runs per connected account, not per monitor. Failed requests retain the last successful snapshot. The displayed days to blocking are a provider forecast at the time of the check, not a contractual paid-until date. The manual date remains independent, and manual services without linked monitors are monitored too. Use the service's Find sites via API action to compare hostnames (including www aliases), then confirm each proposed binding. No automatic transfer or renewal is performed.
 
-Telegram alerts use thresholds 30, 14, 7, 1 and 0 days, with durable deduplication per manual service/date or API account warning cycle. API readings with errors or older than 36 hours do not trigger new expiry alerts. The existing morning report includes counts of all accounts and services and distinct linked monitors (including paused monitors), separate manual-service and API-account status buckets, approaching deadlines and synchronization warnings. It does not make live API calls. Global Telegram enablement applies, including Relay mode.
+Telegram alerts use thresholds 30, 14, 7, 1 and 0 days, with durable deduplication per manual service/date or API account warning cycle. API readings with errors or older than 36 hours do not trigger new expiry alerts. The existing morning report includes counts of all accounts and services and distinct linked monitors (including paused monitors), separate manual-service and API-account status buckets, approaching deadlines and synchronization warnings. It does not make live API calls. Global Telegram enablement and the hosting notification category apply, including Relay mode.
 
 API passwords are encrypted with AES-256-GCM using a separate 32-byte `hosting.key` in DATA_DIR and account-specific authenticated data. Never share or commit keys, passwords or database backups. Use HTTPS for the admin panel. The backup script copies the SQLite snapshot and available timestamped session, Telegram and hosting keys. Restore matching files under their original names while the service is stopped, with service ownership and private permissions. If a hosting key is missing while stored credentials exist, the API runner is disabled; restore the matching key. Do not overwrite or regenerate it. Keep an offline backup before migration. Hosting tables are additive; validate migration and restoration on a database copy before deploying.
 
