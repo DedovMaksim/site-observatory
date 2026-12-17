@@ -54,7 +54,10 @@ func (d *DB) GetTelegram() (TelegramSettings,error) {
  return s,err
 }
 func (d *DB) SaveTelegram(s TelegramSettings) error {
- _,err:=d.Exec(`UPDATE telegram_settings SET enabled=?,notify_down=?,notify_up=?,chat_id=?,token_ciphertext=? WHERE id=1`,
+ return saveTelegramSettings(d.DB,s)
+}
+func saveTelegramSettings(w notificationSettingsWriter,s TelegramSettings) error {
+ _,err:=w.Exec(`UPDATE telegram_settings SET enabled=?,notify_down=?,notify_up=?,chat_id=?,token_ciphertext=? WHERE id=1`,
  s.Enabled,s.NotifyDown,s.NotifyUp,s.ChatID,s.EncryptedToken)
  return err
 }

@@ -88,3 +88,15 @@ func TestNotificationPreferencesLegacyMigration(t *testing.T) {
 		t.Fatalf("retry timestamp: %q %v", at, err)
 	}
 }
+
+func TestSaveTelegramPreferencesAtomic(t *testing.T) {
+ db,err:=Open(filepath.Join(t.TempDir(),"test.db"));if err!=nil{t.Fatal(err)}
+ defer db.Close()
+ old:=TelegramSettings{Enabled:true,NotifyDown:true,ChatID:"123",EncryptedToken:"cipher"}
+ prefs:=NotificationPreferences{Slow:true,Domain:true}
+ if err=db.SaveTelegramPreferences(old,prefs);err!=nil{t.Fatal(err)}
+ if _,err=db.Exec("CREATE TRIGGER reject_preferences BEFORE UPDATE ON notification_preferences BEGIN SELECT RAISE(ABORT,'test failure'); END");err!=nil{t.Fatal(err)}
+ if err=db.SaveTelegramPreferences(TelegramSettings{},NotificationPreferences{});err==nil{t.Fatal("expected write error")}
+ if got,e:=db.GetTelegram();e!=nil||got!=old{t.Fatalf("partial telegram write: %+v %v",got,e)}
+ if got,e:=db.GetNotificationPreferences();e!=nil||got!=prefs{t.Fatalf("partial preference write: %+v %v",got,e)}
+}

@@ -62,8 +62,16 @@ func (d *DB) GetNotificationPreferences() (NotificationPreferences, error) {
 	return p, err
 }
 
+type notificationSettingsWriter interface {
+ Exec(string,...any)(sql.Result,error)
+}
+
 func (d *DB) SaveNotificationPreferences(p NotificationPreferences) error {
-	_, err := d.Exec(`UPDATE notification_preferences SET slow=?, domain=?, hosting=?, sitemap=?, robots=?, pages=?, daily_report=? WHERE id=1`,
+ return saveNotificationPreferences(d.DB,p)
+}
+
+func saveNotificationPreferences(w notificationSettingsWriter,p NotificationPreferences) error {
+	_, err := w.Exec(`UPDATE notification_preferences SET slow=?, domain=?, hosting=?, sitemap=?, robots=?, pages=?, daily_report=? WHERE id=1`,
 		p.Slow, p.Domain, p.Hosting, p.Sitemap, p.Robots, p.Pages, p.DailyReport)
 	return err
 }
@@ -101,4 +109,14 @@ func enqueueNotification(ctx context.Context, tx *sql.Tx, category NotificationC
 func enqueueNotificationAlert(ctx context.Context, tx *sql.Tx, category NotificationCategory, message, stamp string, requireDirect bool) error {
  _,err:=enqueueNotification(ctx,tx,category,message,stamp,requireDirect)
  return err
+}
+
+// SaveTelegramPreferences commits credentials and all switches atomically.
+func (d *DB) SaveTelegramPreferences(s TelegramSettings,p NotificationPreferences) error {
+ tx,err:=d.Begin()
+ if err!=nil{return err}
+ defer tx.Rollback()
+ if err=saveTelegramSettings(tx,s);err!=nil{return err}
+ if err=saveNotificationPreferences(tx,p);err!=nil{return err}
+ return tx.Commit()
 }

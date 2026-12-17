@@ -15,8 +15,30 @@
 <p class="muted">{{if .TokenConfigured}}Токен сохранён в зашифрованном виде и не отображается. Для замены введите новый.{{else}}Токен ещё не настроен.{{end}}</p>
 <label>Chat ID<input type="text" name="chat_id" value="{{.Telegram.ChatID}}" maxlength="26" placeholder="Например: -1001234567890"></label>
 {{end}}
+<input type="hidden" name="notification_preferences_present" value="1">
+<p class="muted">Общий переключатель управляет отправкой всех автоматических уведомлений. Выбор отдельных категорий сохраняется даже при выключенных уведомлениях. Проверки сайтов продолжаются.</p>
+<fieldset class="notification-group">
+<legend>Доступность сайтов</legend>
 <label class="check"><input type="checkbox" name="notify_down" {{if .Telegram.NotifyDown}}checked{{end}}> Сообщать о подтверждённом падении</label>
 <label class="check"><input type="checkbox" name="notify_up" {{if .Telegram.NotifyUp}}checked{{end}}> Сообщать о восстановлении</label>
+<label class="check"><input type="checkbox" name="notify_slow" {{if .NotificationPreferences.Slow}}checked{{end}}> Критическое замедление и восстановление скорости</label>
+</fieldset>
+<fieldset class="notification-group">
+<legend>Домены и хостинги</legend>
+<label class="check"><input type="checkbox" name="notify_domain" {{if .NotificationPreferences.Domain}}checked{{end}}> Окончание регистрации домена</label>
+<label class="check"><input type="checkbox" name="notify_hosting" {{if .NotificationPreferences.Hosting}}checked{{end}}> Окончание оплаты хостинга</label>
+</fieldset>
+<fieldset class="notification-group">
+<legend>SEO и технический мониторинг</legend>
+<label class="check"><input type="checkbox" name="notify_sitemap" {{if .NotificationPreferences.Sitemap}}checked{{end}}> Ошибки и существенные изменения sitemap.xml</label>
+<label class="check"><input type="checkbox" name="notify_robots" {{if .NotificationPreferences.Robots}}checked{{end}}> Ошибки и критические изменения robots.txt</label>
+<label class="check"><input type="checkbox" name="notify_pages" {{if .NotificationPreferences.Pages}}checked{{end}}> Подтверждённые SEO-ошибки страниц и их устранение</label>
+</fieldset>
+<fieldset class="notification-group">
+<legend>Отчёты</legend>
+<label class="check"><input type="checkbox" name="notify_daily_report" {{if .NotificationPreferences.DailyReport}}checked{{end}}> Ежедневный отчёт</label>
+<small>Действует, если ежедневные отчёты разрешены конфигурацией сервера.</small>
+</fieldset>
 <button type="submit" class="primary">Сохранить настройки</button>
 </form>
 <hr>

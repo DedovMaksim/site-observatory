@@ -325,3 +325,5 @@ html[data-theme=light]{--seo-warning:#895900}
 .seo-canonical-detail h4{margin:0 0 6px;font-size:13px}
 .seo-canonical-detail p{margin:4px 0}
 .seo-canonical-detail ul{padding-inline-start:18px;margin:6px 0;overflow-wrap:anywhere}
+
+.notification-group{margin:0;min-width:0;border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:grid;gap:12px}.notification-group legend{padding:0 6px;font-weight:600;color:var(--ink)}.notification-group .check{align-items:flex-start}.notification-group .check input{flex-shrink:0;margin-top:5px}.notification-group small{display:block}
