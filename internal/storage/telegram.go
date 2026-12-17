@@ -17,9 +17,13 @@ type TelegramMessage struct {
  ID int64
  Text string
  Attempts int
+ Category NotificationCategory
 }
 func (d *DB) MigrateTelegram() error {
- _, err := d.Exec(`
+ tx, err := d.Begin()
+ if err != nil {return err}
+ defer tx.Rollback()
+ _, err = tx.Exec(`
  CREATE TABLE IF NOT EXISTS telegram_settings (
   id INTEGER PRIMARY KEY CHECK(id=1),
   enabled INTEGER NOT NULL DEFAULT 0,
@@ -38,7 +42,9 @@ func (d *DB) MigrateTelegram() error {
  CREATE INDEX IF NOT EXISTS idx_telegram_outbox_due ON telegram_outbox(next_attempt_at);
  CREATE TABLE IF NOT EXISTS daily_reports (report_date TEXT PRIMARY KEY, queued_at TEXT NOT NULL);
  `)
- return err
+ if err != nil {return err}
+ if err = migrateNotificationPreferences(tx); err != nil {return err}
+ return tx.Commit()
 }
 func (d *DB) GetTelegram() (TelegramSettings,error) {
  var s TelegramSettings
@@ -54,7 +60,7 @@ func (d *DB) SaveTelegram(s TelegramSettings) error {
 }
 func (d *DB) NextTelegramMessage(ctx context.Context) (TelegramMessage,error) {
  var m TelegramMessage
- err:=d.QueryRowContext(ctx,`SELECT id,message,attempts FROM telegram_outbox WHERE next_attempt_at<=? ORDER BY id LIMIT 1`,time.Now().UTC().Format(time.RFC3339)).Scan(&m.ID,&m.Text,&m.Attempts)
+ err:=d.QueryRowContext(ctx,`SELECT id,message,attempts,category FROM telegram_outbox WHERE next_attempt_at<=? ORDER BY id LIMIT 1`,time.Now().UTC().Format(time.RFC3339)).Scan(&m.ID,&m.Text,&m.Attempts,&m.Category)
  return m,err
 }
 func (d *DB) MarkTelegramSent(ctx context.Context,id int64) error {
