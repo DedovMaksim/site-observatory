@@ -87,6 +87,7 @@ type hostingSummary struct {
  RegruHasLinks bool
  RegruImportOptions []storage.RegruService
  SetupHint string
+ APIError string
 }
 
 func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
@@ -105,12 +106,15 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
  if r.URL.Query().Get("api_error")=="regru"{v.HostingError="Не удалось выполнить операцию REG.RU API. Проверьте логин, альтернативный пароль и разрешённый IP. Последние успешные данные сохранены."}
  if r.URL.Query().Get("api_error")=="spaceweb"{v.HostingError="Не удалось выполнить операцию SpaceWeb API. Проверьте реквизиты и доступность API. Ручные сроки не изменены."}
  if r.URL.Query().Get("api_error")=="beget"{v.HostingError="Не удалось выполнить операцию Beget API. Проверьте реквизиты и доступность API."}
+ if v.HostingError!=""{v.HostingError+=hostingAPIReasonMessage(r.URL.Query().Get("api_reason"))}
+ apiAccount,_:=strconv.ParseInt(r.URL.Query().Get("api_account"),10,64)
  if r.URL.Query().Get("delete_blocked")!="" {v.HostingError="Удаление заблокировано: сначала отвяжите все связанные мониторы."}
  if err = s.DB.QueryRow("SELECT COUNT(DISTINCT monitor_id) FROM monitor_hosting").Scan(&v.HostingSiteCount); err != nil { http.Error(w,"Не удалось загрузить связи хостингов",500); return }
  monitors,err:=s.DB.Monitors()
  if err!=nil{http.Error(w,"Не удалось загрузить список мониторов",500);return}
  for _, a := range accounts {
   row := hostingSummary{Account:a, APIState:"Ручной режим"}
+  if a.ID==apiAccount&&a.Provider==r.URL.Query().Get("api_error")&&r.URL.Query().Get("delete_blocked")==""{row.APIError=v.HostingError}
   for _, binding := range services {
    if binding.Account.ID != a.ID { continue }
    row.Services++
@@ -173,7 +177,7 @@ func (s *Server) hostingDashboard(w http.ResponseWriter, r *http.Request) {
    case parseErr != nil || checked.After(now) || now.Sub(checked)>36*time.Hour: row.APIState = "Данные устарели"; row.Attention = true
    default:
     row.APIState = "Подключён"
-    if a.Provider=="timeweb"&&row.Timeweb.Blocked{row.Attention=true}else if a.Provider=="reg.ru"{if row.RegruDeadline!=""&&row.RegruDays<=30{row.Attention=true}}else if a.Provider=="firstvds"{if row.FirstVDSDeadline!=""&&row.FirstVDSDays<=30{row.Attention=true}}else if row.Billing.Days <= 30 { row.Attention = true }
+    if a.Provider=="timeweb"&&row.Timeweb.Blocked{row.Attention=true}else if a.Provider=="reg.ru"{if row.RegruDeadline!=""&&row.RegruDays<=30{row.Attention=true}}else if a.Provider=="firstvds"{if row.FirstVDSDeadline!=""&&row.FirstVDSDays<=30{row.Attention=true}}else if (a.Provider!="spaceweb"||row.BlockDate!="")&&row.Billing.Days <= 30 { row.Attention = true }
    }
   }
   if a.Provider=="reg.ru" {
@@ -320,7 +324,7 @@ func (s *Server) hostingBegetAPI(w http.ResponseWriter,r *http.Request){
   err=s.Hosting.Disconnect(aid)
  default:http.Error(w,"Неизвестное действие",400);return
  }
- if err!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=beget#hosting-account-%d",aid),303);return}
+ if err!=nil{hostingAPIErrorRedirect(w,r,"beget",aid,err);return}
  http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
 }
 
@@ -349,7 +353,7 @@ func (s *Server) hostingSpaceWebAPI(w http.ResponseWriter,r *http.Request){
   err=s.Hosting.Disconnect(aid)
  default:http.Error(w,"Неизвестное действие",400);return
  }
- if err!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=spaceweb#hosting-account-%d",aid),303);return}
+ if err!=nil{hostingAPIErrorRedirect(w,r,"spaceweb",aid,err);return}
  http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
 }
 
@@ -397,6 +401,7 @@ func hostingNearestDays(row hostingSummary)(int,bool){
  days,known:=row.ManualDays,row.ManualDate!=""
  if row.Billing.Connected&&row.APIState=="Подключён"{
   apiDays,apiKnown:=row.Billing.Days,row.Account.Provider!="firstvds"
+  if row.Account.Provider=="spaceweb"{apiKnown=row.BlockDate!=""}
   if row.Account.Provider=="reg.ru"{apiDays,apiKnown=row.RegruDays,row.RegruDeadline!=""}
   if row.Account.Provider=="firstvds"{apiDays,apiKnown=row.FirstVDSDays,row.FirstVDSDeadline!=""}
   if row.Account.Provider=="timeweb"&&row.Timeweb.Blocked{apiDays=min(apiDays,0)}
@@ -534,7 +539,7 @@ func (s *Server) hostingRegruAPI(w http.ResponseWriter,r *http.Request){
   err=s.Hosting.DisconnectRegru(a)
  default:http.Error(w,"Неизвестное действие",400);return
  }
- if err!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=regru#hosting-account-%d",aid),303);return}
+ if err!=nil{hostingAPIErrorRedirect(w,r,"regru",aid,err);return}
  http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
 }
 func(row hostingSummary) CurrencyLabel()string{
@@ -637,6 +642,7 @@ func hostingSetupHint(row hostingSummary)string{
  case api&&row.APIState!="Подключён":return "Следующий шаг: проверьте подключение и обновите данные API."
  case len(row.RegruImportOptions)>0||len(row.FirstVDSImportOptions)>0:return "Следующий шаг: добавьте полученные через API услуги."
  case row.Services==0:return "Следующий шаг: добавьте услугу хостинга."
+ case row.Account.Provider=="spaceweb"&&row.Billing.Connected&&row.BlockDate==""&&row.ManualDate=="":return "API не сообщает срок блокировки. Укажите ручную дату оплаты услуги."
  }
  if row.Account.Provider=="reg.ru"&&row.Billing.Connected{
   for _,svc:=range row.ProfileServices{if svc.Kind=="shared"&&(svc.RegruLink.RemoteID==""||!svc.RegruLink.Found){return "Следующий шаг: проверьте соответствие услуги REG.RU."}}
@@ -674,7 +680,7 @@ func(s *Server) hostingTimewebAPI(w http.ResponseWriter,r *http.Request){
   default:http.Error(w,"Неизвестное действие",400);return
   }
  }
- if e!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=timeweb#hosting-account-%d",aid),303);return}
+ if e!=nil{hostingAPIErrorRedirect(w,r,"timeweb",aid,e);return}
  http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
 }
 
@@ -698,7 +704,7 @@ func(s *Server) hostingFirstVDSAPI(w http.ResponseWriter,r *http.Request){
   e=s.Hosting.RefreshFirstVDS(r.Context(),aid)
  default:http.Error(w,"Неизвестное действие",400);return
  }
- if e!=nil{http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=firstvds#hosting-account-%d",aid),303);return}
+ if e!=nil{hostingAPIErrorRedirect(w,r,"firstvds",aid,e);return}
  http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-account-%d",aid),303)
 }
 
@@ -757,4 +763,27 @@ func(s *Server) hostingFirstVDSLink(w http.ResponseWriter,r *http.Request){
  case e!=nil:http.Error(w,"Не удалось сохранить соответствие FirstVDS",500)
  default:http.Redirect(w,r,fmt.Sprintf("/hosting#hosting-service-%d",sid),303)
  }
+}
+
+ // Never expose arbitrary provider responses or internal errors in URLs or HTML.
+func hostingAPIErrorRedirect(w http.ResponseWriter,r *http.Request,provider string,aid int64,err error){
+ reason:=""
+ switch err.Error(){
+ case "SpaceWeb connection failed","Timeweb connection failed":reason="network"
+ case "SpaceWeb authorization rejected","Timeweb authorization rejected","SpaceWeb API rejected request":reason="auth"
+ case "invalid SpaceWeb billing response","invalid SpaceWeb billing fields","invalid SpaceWeb bonus balance","invalid Timeweb billing fields","invalid Timeweb plan expiry":reason="billing"
+ case "invalid SpaceWeb response","invalid Timeweb response","invalid SpaceWeb token response","invalid Timeweb token response","missing SpaceWeb result":reason="format"
+ case "SpaceWeb HTTP error","Timeweb HTTP error":reason="http"
+ }
+ http.Redirect(w,r,fmt.Sprintf("/hosting?api_error=%s&api_account=%d&api_reason=%s#hosting-account-%d",provider,aid,reason,aid),303)
+}
+func hostingAPIReasonMessage(reason string)string{
+ switch reason{
+ case "network":return " Не удалось установить соединение с API."
+ case "auth":return " API отклонил запрос авторизации или доступа."
+ case "billing":return " Не удалось обработать финансовые данные API."
+ case "format":return " Получен неподдерживаемый формат ответа API."
+ case "http":return " Сервер API вернул ошибку HTTP."
+ }
+ return ""
 }
