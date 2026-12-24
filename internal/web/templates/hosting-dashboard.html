@@ -86,7 +86,7 @@
 {{end}}
 {{if eq .Account.Provider "spaceweb"}}
 <dt>Бонусный баланс</dt><dd>{{hostingMoney .SpaceWeb.BonusBalance}}</dd>
-<dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd>
+<dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else if .SpaceWeb.Status}}{{.SpaceWeb.Status}}{{else}}Не сообщён API{{end}}</dd>
 <dt>Прогноз блокировки</dt><dd>{{if .BlockDate}}{{hostingDate .BlockDate}}{{else}}Нет данных API — используйте ручную дату{{end}}</dd>
 {{end}}
 {{if eq .Account.Provider "firstvds"}}<dt>Серверов FirstVDS по API</dt><dd>{{len .FirstVDS.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .FirstVDSDeadline}}{{hostingDate .FirstVDSDeadline}}{{if ne .APIState "Подключён"}} · неактуально{{end}}{{else}}Нет данных{{end}}</dd>{{else if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>{{if eq .Account.Provider "timeweb"}}Остаток оплаченных дней (API){{else}}Дней до блокировки на момент проверки{{end}}</dt><dd>{{if and (eq .Account.Provider "spaceweb") (not .BlockDate)}}Нет данных{{else if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
