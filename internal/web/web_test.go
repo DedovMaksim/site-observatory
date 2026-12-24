@@ -260,3 +260,12 @@ func TestRegruImportControls(t *testing.T){
  applyRegruLinks(&row,nil,time.Now())
  if len(row.RegruImportOptions)!=0{t.Fatal("stale import option")}
 }
+
+func TestSpaceWebUnknownDeadlineSummary(t *testing.T){
+ row:=hostingSummary{Account:storage.HostingAccount{Provider:"spaceweb"}, Billing:storage.HostingBilling{Connected:true}, APIState:"Подключён"}
+ if _,known:=hostingNearestDays(row);known{t.Fatal("missing API forecast treated as expiry")}
+ row.ManualDate="2026-12-30";row.ManualDays=6
+ if days,known:=hostingNearestDays(row);!known||days!=6{t.Fatal("manual deadline not preserved")}
+ row.BlockDate="2026-12-24"
+ if days,known:=hostingNearestDays(row);!known||days!=0{t.Fatal("real zero-day forecast lost")}
+}
