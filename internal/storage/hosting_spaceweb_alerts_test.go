@@ -40,9 +40,9 @@ func TestSpaceWebUnknownDeadlineDoesNotAlert(t *testing.T){
  now:=time.Date(2026,12,24,9,0,0,0,time.UTC)
  if e=db.SaveTelegram(TelegramSettings{Enabled:true});e!=nil{t.Fatal(e)}
  aid,e:=db.CreateHostingAccount(HostingAccount{Provider:"spaceweb",Name:"client"});if e!=nil{t.Fatal(e)}
- bill:=SpaceWebBilling{HostingBilling:HostingBilling{Balance:42},Status:"active"}
+ bill:=SpaceWebBilling{HostingBilling:HostingBilling{Balance:42},Status:""}
  if e=db.ConnectSpaceWebBilling(aid,"cipher",bill,now);e!=nil{t.Fatal(e)}
- got,e:=db.SpaceWebBilling(aid);if e!=nil||!got.Connected||got.BlockDate!=""||got.Balance!=42{t.Fatalf("%+v %v",got,e)}
+ got,e:=db.SpaceWebBilling(aid);if e!=nil||!got.Connected||got.BlockDate!=""||got.Balance!=42||got.Status!=""{t.Fatalf("%+v %v",got,e)}
  if e=db.QueueHostingAlerts(ctx,now,true);e!=nil{t.Fatal(e)}
  var n int
  if e=db.QueryRow("SELECT COUNT(*) FROM telegram_outbox").Scan(&n);e!=nil||n!=0{t.Fatalf("outbox=%d %v",n,e)}

@@ -272,3 +272,14 @@ func TestSpaceWebUnknownDeadlineSummary(t *testing.T){
  row.BlockDate="2026-12-24"
  if days,known:=hostingNearestDays(row);!known||days!=0{t.Fatal("real zero-day forecast lost")}
 }
+
+func TestSpaceWebMissingStatusDisplay(t *testing.T){
+ b:=storage.HostingBilling{Connected:true,Balance:42}
+ row:=hostingSummary{Account:storage.HostingAccount{ID:1,Provider:"spaceweb",Name:"client"},Billing:b,SpaceWeb:storage.SpaceWebBilling{HostingBilling:b},APIState:"Подключён"}
+ tpl,e:=template.New("base").Funcs(pageTemplateFuncs()).ParseFS(assets,"templates/*.html")
+ if e!=nil{t.Fatal(e)}
+ var out bytes.Buffer
+ if e=tpl.ExecuteTemplate(&out,"hosting-dashboard.html",view{HostingSummary:[]hostingSummary{row},HostingAPIAvailable:true});e!=nil{t.Fatal(e)}
+ for _,want:=range []string{"Не сообщён API","42.00 ₽","Нет данных API — используйте ручную дату"}{if !strings.Contains(out.String(),want){t.Fatalf("missing %q",want)}}
+ if row.AttentionLabel()!="Нет сроков"{t.Fatal(row.AttentionLabel())}
+}
