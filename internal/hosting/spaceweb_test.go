@@ -40,6 +40,7 @@ func TestSpaceWebTechnicalDomains(t *testing.T){
 
 func TestSpaceWebVariableBilling(t *testing.T){
  for _,tc:=range []struct{name,body,date string;days int}{
+  {"selena-live-shape",`{"balance":{"real_balance":42.0,"bonus_balance":0},"status":"","blockInfo":[]}`,"",0},
   {"empty-array",`{"balance":{"real_balance":42,"bonus_balance":0},"status":"active","blockInfo":[]}`,"",0},
   {"unknown-array",`{"balance":{"real_balance":42,"bonus_balance":0},"status":"active","blockInfo":[{"reason":"unknown"}]}`,"",0},
   {"null",`{"balance":{"real_balance":42,"bonus_balance":0},"status":"active","blockInfo":null}`,"",0},
@@ -52,7 +53,8 @@ func TestSpaceWebVariableBilling(t *testing.T){
     return &http.Response{StatusCode:200,Body:io.NopCloser(strings.NewReader(`{"jsonrpc":"2.0","id":1,"result":`+tc.body+`}`)),Header:make(http.Header)},nil
    })
    info,e:=s.Account(context.Background(),"secret")
-   if e!=nil||info.Balance!=42||info.BlockDate!=tc.date||info.DaysToBlock!=tc.days{t.Fatalf("unexpected snapshot: %+v %v",info,e)}
+   wantStatus:="active";if tc.name=="selena-live-shape"{wantStatus=""}
+   if e!=nil||info.Balance!=42||info.BonusBalance==nil||*info.BonusBalance!=0||info.Status!=wantStatus||info.BlockDate!=tc.date||info.DaysToBlock!=tc.days{t.Fatalf("unexpected snapshot: %+v %v",info,e)}
   })
  }
 }
