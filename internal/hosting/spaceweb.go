@@ -86,8 +86,8 @@ func(s *SpaceWeb) Account(ctx context.Context,token string)(SpaceWebInfo,error){
  }
  if json.Unmarshal(raw,&v)!=nil{return SpaceWebInfo{},errors.New("invalid SpaceWeb billing response")}
  balance,e:=number(v.Balance.Real)
- if e!=nil||strings.TrimSpace(v.Status)==""{return SpaceWebInfo{},errors.New("invalid SpaceWeb billing fields")}
- info:=SpaceWebInfo{Balance:balance,Status:v.Status}
+ if e!=nil{return SpaceWebInfo{},errors.New("invalid SpaceWeb billing fields")}
+ info:=SpaceWebInfo{Balance:balance,Status:strings.TrimSpace(v.Status)}
  info.BlockDate,info.DaysToBlock,e=spaceWebDeadline(v.Block)
  if e!=nil{return SpaceWebInfo{},e}
  if len(v.Balance.Bonus)>0&&string(v.Balance.Bonus)!="null"{b,e:=number(v.Balance.Bonus);if e!=nil{return SpaceWebInfo{},errors.New("invalid SpaceWeb bonus balance")};info.BonusBalance=&b}
