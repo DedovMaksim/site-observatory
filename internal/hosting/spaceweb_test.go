@@ -37,3 +37,22 @@ func TestSpaceWebTechnicalDomains(t *testing.T){
  names,e:=s.TechnicalDomains(context.Background(),"secret")
  if e!=nil||len(names)!=1||names[0]!="demo.temp.swtest.ru"{t.Fatalf("%v %v",names,e)}
 }
+
+func TestSpaceWebVariableBilling(t *testing.T){
+ for _,tc:=range []struct{name,body,date string;days int}{
+  {"empty-array",`{"balance":{"real_balance":42,"bonus_balance":0},"status":"active","blockInfo":[]}`,"",0},
+  {"unknown-array",`{"balance":{"real_balance":42,"bonus_balance":0},"status":"active","blockInfo":[{"reason":"unknown"}]}`,"",0},
+  {"null",`{"balance":{"real_balance":42,"bonus_balance":0},"status":"active","blockInfo":null}`,"",0},
+  {"singleton",`{"balance":{"real_balance":42,"bonus_balance":0},"status":"active","blockInfo":[{"days_date":"24.12.2026","days":0}]}`,"2026-12-24",0},
+  {"documented-envelope",`[{"balance":{"real_balance":42,"bonus_balance":0},"status":"active","blockInfo":{"days_date":"25.12.2026","days":1}}]`,"2026-12-25",1},
+ }{
+  t.Run(tc.name,func(t *testing.T){
+   s:=NewSpaceWeb()
+   s.client.Transport=roundTripFunc(func(r *http.Request)(*http.Response,error){
+    return &http.Response{StatusCode:200,Body:io.NopCloser(strings.NewReader(`{"jsonrpc":"2.0","id":1,"result":`+tc.body+`}`)),Header:make(http.Header)},nil
+   })
+   info,e:=s.Account(context.Background(),"secret")
+   if e!=nil||info.Balance!=42||info.BlockDate!=tc.date||info.DaysToBlock!=tc.days{t.Fatalf("unexpected snapshot: %+v %v",info,e)}
+  })
+ }
+}
