@@ -4,7 +4,6 @@ import (
  "database/sql"
  "errors"
  "math"
- "strings"
  "time"
 )
 
@@ -31,7 +30,7 @@ func (d *DB) SpaceWebBilling(id int64)(SpaceWebBilling,error){
 
 func validSpaceWebBilling(b SpaceWebBilling)bool{
  finite:=func(v float64)bool{return !math.IsNaN(v)&&!math.IsInf(v,0)}
- return finite(b.Balance)&&(b.BonusBalance==nil||finite(*b.BonusBalance))&&b.Days>=-365000&&b.Days<=365000&&((b.BlockDate==""&&b.Days==0)||(b.BlockDate!=""&&ValidHostingDate(b.BlockDate)))&&strings.TrimSpace(b.Status)!=""
+ return finite(b.Balance)&&(b.BonusBalance==nil||finite(*b.BonusBalance))&&b.Days>=-365000&&b.Days<=365000&&((b.BlockDate==""&&b.Days==0)||(b.BlockDate!=""&&ValidHostingDate(b.BlockDate)))
 }
 
 // Store only ciphertext produced by the hosting vault; the caller must first
