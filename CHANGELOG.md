@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.11.3 — SpaceWeb missing account status
+
+- Accept the observed live SpaceWeb billing shape: numeric balances, an empty `blockInfo` array and an empty account status. Show unknown account status explicitly; do not infer active/blocked status or an expiry date. Keep manual reminders and known-date alerts unchanged.
+- Regression fixtures cover the observed shape and persistence with missing status. No schema migration.
+
+
 ## v0.11.2 — Hosting API reliability
 
 - Accept SpaceWeb billing objects and single-item envelopes, and retain valid balances when a blocking forecast is unavailable or ambiguous. Unknown deadlines never produce zero-day expiry alerts; manual dates remain independent.
