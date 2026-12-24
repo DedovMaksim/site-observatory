@@ -47,7 +47,7 @@
 <td>{{if eq .Account.Provider "firstvds"}}—{{else if .Billing.Connected}}{{printf "%.2f" .Billing.Balance}} {{.CurrencyLabel}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
 <td>{{if .ManualDate}}{{hostingDate .ManualDate}}<small><span class="domain-status {{hostingDaysClass .ManualDays}}">{{hostingDaysLabel .ManualDays}}</span></small>{{else}}<span class="muted">—</span>{{end}}</td>
 <td>{{if eq .Account.Provider "firstvds"}}{{if .FirstVDSDeadline}}{{hostingDate .FirstVDSDeadline}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}{{else if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}{{else if .BlockDate}}{{hostingDate .BlockDate}}{{if ne .APIState "Подключён"}}<small class="muted">Неактуально</small>{{end}}{{else}}—{{end}}</td>
-<td>{{if eq .Account.Provider "firstvds"}}{{if .FirstVDSDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .FirstVDSDays}}">{{hostingDaysLabel .FirstVDSDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if .Billing.Connected}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн.</span><small>Неактуально</small>{{end}}{{else}}—{{end}}</td>
+<td>{{if eq .Account.Provider "firstvds"}}{{if .FirstVDSDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .FirstVDSDays}}">{{hostingDaysLabel .FirstVDSDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if eq .Account.Provider "reg.ru"}}{{if .RegruDeadline}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .RegruDays}}">{{hostingDaysLabel .RegruDays}}</span>{{else}}<span class="muted">Неактуально</span>{{end}}{{else}}—{{end}}{{else if and (eq .Account.Provider "spaceweb") (not .BlockDate)}}—{{else if .Billing.Connected}}{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн.</span><small>Неактуально</small>{{end}}{{else}}—{{end}}</td>
 <td><span class="domain-status {{hostingAPIClass .APIState}}">{{.APIState}}</span>{{if .Billing.Connected}}<small>{{hostingTimestamp .Billing.CheckedAt}}</small>{{end}}</td>
 <td><span class="domain-status {{.AttentionClass}}">{{.AttentionLabel}}</span></td>
 </tr>{{else}}<tr><td colspan="10" class="empty">{{if .HostingAccounts}}Нет подходящих аккаунтов{{else}}Нет аккаунтов{{end}}</td></tr>{{end}}</tbody></table></div>
@@ -58,6 +58,7 @@
 {{range .HostingSummary}}
 <details class="monitor-details hosting-details" data-hosting-profile id="hosting-account-{{.Account.ID}}">
 <summary>{{hostingProvider .Account.Provider}} — {{.Account.Name}} · услуг: {{.Services}} · сайтов: {{.Sites}} · <span class="domain-status {{.AttentionClass}}">{{.AttentionLabel}}</span></summary>
+{{if .APIError}}<p class="alert" role="alert">{{.APIError}}</p>{{end}}
 {{if .SetupHint}}<p class="muted">{{.SetupHint}}</p>{{end}}
 <div class="diagnostic-grid">
 <section>
@@ -86,9 +87,9 @@
 {{if eq .Account.Provider "spaceweb"}}
 <dt>Бонусный баланс</dt><dd>{{hostingMoney .SpaceWeb.BonusBalance}}</dd>
 <dt>Статус аккаунта</dt><dd>{{if eq .SpaceWeb.Status "test"}}Тестовый{{else}}{{.SpaceWeb.Status}}{{end}}</dd>
-<dt>Прогноз блокировки</dt><dd>{{hostingDate .BlockDate}}</dd>
+<dt>Прогноз блокировки</dt><dd>{{if .BlockDate}}{{hostingDate .BlockDate}}{{else}}Нет данных API — используйте ручную дату{{end}}</dd>
 {{end}}
-{{if eq .Account.Provider "firstvds"}}<dt>Серверов FirstVDS по API</dt><dd>{{len .FirstVDS.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .FirstVDSDeadline}}{{hostingDate .FirstVDSDeadline}}{{if ne .APIState "Подключён"}} · неактуально{{end}}{{else}}Нет данных{{end}}</dd>{{else if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>{{if eq .Account.Provider "timeweb"}}Остаток оплаченных дней (API){{else}}Дней до блокировки на момент проверки{{end}}</dt><dd>{{if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
+{{if eq .Account.Provider "firstvds"}}<dt>Серверов FirstVDS по API</dt><dd>{{len .FirstVDS.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .FirstVDSDeadline}}{{hostingDate .FirstVDSDeadline}}{{if ne .APIState "Подключён"}} · неактуально{{end}}{{else}}Нет данных{{end}}</dd>{{else if eq .Account.Provider "reg.ru"}}<dt>Услуг REG.RU по API</dt><dd>{{len .Regru.Services}}</dd><dt>Ближайший срок API</dt><dd>{{if .RegruDeadline}}{{hostingDate .RegruDeadline}}{{else}}Нет данных{{end}}</dd>{{else}}<dt>{{if eq .Account.Provider "timeweb"}}Остаток оплаченных дней (API){{else}}Дней до блокировки на момент проверки{{end}}</dt><dd>{{if and (eq .Account.Provider "spaceweb") (not .BlockDate)}}Нет данных{{else if eq .APIState "Подключён"}}<span class="domain-status {{hostingDaysClass .Billing.Days}}">{{hostingDaysLabel .Billing.Days}}</span>{{else}}<span class="muted">{{.Billing.Days}} дн. · неактуально</span>{{end}}</dd>
 {{end}}
 {{else}}<dt>Финансовые данные API</dt><dd>Нет данных</dd>{{end}}
 </dl>
@@ -327,11 +328,11 @@
 </form>
 {{end}}
 <h3>Услуги и связанные сайты</h3>
-<details class="monitor-details hosting-details">
+<details class="monitor-details hosting-details" {{if and .Billing.Connected (eq .Services 0) (or (eq .Account.Provider "beget") (eq .Account.Provider "spaceweb") (eq .Account.Provider "timeweb"))}}open{{end}}>
 <summary>+ Добавить услугу</summary>
 <form class="hosting-form" method="post" action="/hosting/accounts/{{.Account.ID}}/services/create">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
-<label>Название услуги <input name="service" maxlength="150" required></label>
+<label>Название услуги <input name="service" maxlength="150" {{if and .Billing.Connected (eq .Services 0) (or (eq .Account.Provider "beget") (eq .Account.Provider "spaceweb") (eq .Account.Provider "timeweb"))}}value="Виртуальный хостинг"{{end}} required></label>
 <label>Тип услуги <select name="kind"><option value="shared">Виртуальный хостинг</option><option value="vps">VPS / VDS</option><option value="dedicated">Выделенный сервер</option><option value="other">Другая услуга</option></select></label>
 <label>Ручная дата оплаты <input type="date" name="expiry"></label>
 <button class="primary" type="submit">Добавить услугу</button>
