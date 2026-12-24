@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.11.2 — Hosting API reliability
+
+- Accept SpaceWeb billing objects and single-item envelopes, and retain valid balances when a blocking forecast is unavailable or ambiguous. Unknown deadlines never produce zero-day expiry alerts; manual dates remain independent.
+- Show API errors inside the affected hosting profile, with allowlisted diagnostic categories for SpaceWeb and Timeweb; never expose raw provider errors or secrets.
+- Open and prefill the local shared-service form after API connection for profiles without services (Beget, SpaceWeb, Timeweb). Creation still requires explicit confirmation.
+- Keep Timeweb's existing API address, confirmed by provider support. No change to Telegram transport or existing bindings. Regression tests cover unknown vs real zero-day forecasts; live VDS verification remains required.
+
+
 ## v0.11.1 — Notification Preferences
 
 ### Added

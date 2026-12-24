@@ -61,7 +61,7 @@ func hostingExpiries(ctx context.Context,tx *sql.Tx,now time.Time)([]hostingExpi
   stamp,err:=time.Parse(time.RFC3339,checked)
   if err!=nil||stamp.After(now)||now.Sub(stamp)>36*time.Hour||x.Error!=""{
    if x.Error==""{x.Error="Данные API устарели"}
-  }else if x.Date==""||!ValidHostingDate(x.Date){x.Error="Некорректная дата блокировки API"}else{x.Known=true}
+  }else if x.Date!=""{if !ValidHostingDate(x.Date){x.Error="Некорректная дата блокировки API"}else{x.Known=true}}
   out=append(out,x)
  }
  e=rows.Err();rows.Close();if e!=nil{return nil,e}
@@ -109,6 +109,7 @@ func hostingReportLines(ctx context.Context,tx *sql.Tx,now time.Time)([]string,e
  for _,v:=range values{
   if v.Error!=""{lines=append(lines,fmt.Sprintf("⚠️ %s — %s",v.Name,v.Error));n++;continue}
   if !v.Known{
+   if v.Scope=="spaceweb"{lines=append(lines,fmt.Sprintf("• %s — срок API неизвестен; баланс %.2f ₽; используйте ручную дату",v.Name,v.Balance));n++;continue}
    if v.Scope=="manual"||((v.Scope=="regru"||v.Scope=="firstvds")&&v.Date==""){lines=append(lines,fmt.Sprintf("• %s — дата оплаты не указана",v.Name));n++}
    continue
   }

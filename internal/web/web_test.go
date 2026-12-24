@@ -147,7 +147,7 @@ func TestHostingStatusColors(t *testing.T){
 
 func TestHostingCombinedFilters(t *testing.T){
  rows:=[]hostingSummary{
-  {Account:storage.HostingAccount{ID:1,Provider:"spaceweb",Name:"Основной",Login:"alpha"},Billing:storage.HostingBilling{Connected:true,Days:14},APIState:"Подключён",Attention:true,ProfileServices:[]hostingProfileService{{HostingService:storage.HostingService{Name:"Shared"},Sites:[]hostingProfileSite{{Name:"Example",URL:"https://example.com"}}}}},
+  {Account:storage.HostingAccount{ID:1,Provider:"spaceweb",Name:"Основной",Login:"alpha"},Billing:storage.HostingBilling{Connected:true,Days:14},BlockDate:"2026-12-17",APIState:"Подключён",Attention:true,ProfileServices:[]hostingProfileService{{HostingService:storage.HostingService{Name:"Shared"},Sites:[]hostingProfileSite{{Name:"Example",URL:"https://example.com"}}}}},
   {Account:storage.HostingAccount{ID:2,Provider:"spaceweb",Name:"Резерв"},Billing:storage.HostingBilling{Connected:true,Days:0},APIState:"Данные устарели",Attention:true},
   {Account:storage.HostingAccount{ID:3,Provider:"machost",Name:"Рабочий"},ManualDate:"2026-12-01",ManualDays:-2,Attention:true},
   {Account:storage.HostingAccount{ID:4,Provider:"custom",Name:"Без срока"}},
@@ -259,4 +259,16 @@ func TestRegruImportControls(t *testing.T){
  row.ProfileServices=nil
  applyRegruLinks(&row,nil,time.Now())
  if len(row.RegruImportOptions)!=0{t.Fatal("stale import option")}
+}
+
+func TestSpaceWebUnknownDeadlineSummary(t *testing.T){
+ row:=hostingSummary{Account:storage.HostingAccount{Provider:"spaceweb"}, Billing:storage.HostingBilling{Connected:true}, APIState:"Подключён"}
+ if _,known:=hostingNearestDays(row);known{t.Fatal("missing API forecast treated as expiry")}
+ if got:=filterHostingSummary([]hostingSummary{row},hostingFilter{Status:"unknown"});len(got)!=1{t.Fatal("unknown forecast not shown by unknown filter")}
+ if got:=filterHostingSummary([]hostingSummary{row},hostingFilter{Status:"critical"});len(got)!=0{t.Fatal("unknown forecast shown as critical")}
+ if got:=filterHostingSummary([]hostingSummary{row},hostingFilter{Status:"api"});len(got)!=1{t.Fatal("unknown forecast lost connected API state")}
+ row.ManualDate="2026-12-30";row.ManualDays=6
+ if days,known:=hostingNearestDays(row);!known||days!=6{t.Fatal("manual deadline not preserved")}
+ row.BlockDate="2026-12-24"
+ if days,known:=hostingNearestDays(row);!known||days!=0{t.Fatal("real zero-day forecast lost")}
 }

@@ -4,7 +4,7 @@
 
 Site Observatory is a lightweight web application for monitoring the availability and technical health of websites. It combines uptime checks, incident history, TLS/DNS/domain diagnostics, sitemap and robots.txt monitoring, and an optional page-level SEO audit. A read-only REST API and a local or HTTPS-backed MCP server let external tools and AI assistants analyze the same monitoring data.
 
-**Status:** v0.11.1 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
+**Status:** v0.11.2 **Beta** · Go 1.27 · SQLite · server-rendered web UI · light/dark theme · single administrator
 
 **Author:** [Maksim Dedov](https://maksimdedov.ru/) · [GitHub](https://github.com/DedovMaksim)
 
@@ -454,7 +454,7 @@ Official references: [account settings](https://beget.com/ru/kb/manual/nastrojki
 1. Create a SpaceWeb profile with a descriptive name and account login.
 2. Open **Управление SpaceWeb API**. Enter the SpaceWeb login and password, then click **Получить токен и подключить**. The app requests a token from `notAuthorized/getToken`, validates it using billing information and stores only the encrypted token.
 3. Alternatively, expand **У меня уже есть Bearer-токен**, enter the token itself without the `Bearer` prefix and click **Проверить и подключить**.
-4. Verify balance, bonus balance if supplied, account status and predicted blocking date. A zero balance during a trial does not by itself mean the service has expired.
+4. Verify balance, bonus balance if supplied, account status and predicted blocking date. Some accounts return no usable blocking forecast; balance remains available, and manual service dates are recommended. Unknown dates do not trigger expiry alerts. A zero balance during a trial does not by itself mean the service has expired.
 5. Add a local shared hosting service and use **Найти сайты через API** to review technical-domain suggestions, or bind monitors manually. Suggestions currently cover the first requested page, not every custom domain.
 6. If authentication fails, check credentials or replace the token. Do not disable provider security features. Disconnecting locally does not revoke a token at SpaceWeb.
 

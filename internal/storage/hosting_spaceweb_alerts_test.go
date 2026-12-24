@@ -33,3 +33,29 @@ func TestSpaceWebHostingAlertsAndReport(t *testing.T){
  if e=db.QueueHostingAlerts(ctx,now.Add(9*24*time.Hour),true);e!=nil{t.Fatal(e)};count(2)
  if !strings.Contains(report(now.Add(9*24*time.Hour)),"Данные API устарели"){t.Fatal("missing stale warning")}
 }
+
+func TestSpaceWebUnknownDeadlineDoesNotAlert(t *testing.T){
+ db,e:=Open(filepath.Join(t.TempDir(),"test.db"));if e!=nil{t.Fatal(e)};defer db.Close()
+ ctx:=context.Background()
+ now:=time.Date(2026,12,24,9,0,0,0,time.UTC)
+ if e=db.SaveTelegram(TelegramSettings{Enabled:true});e!=nil{t.Fatal(e)}
+ aid,e:=db.CreateHostingAccount(HostingAccount{Provider:"spaceweb",Name:"client"});if e!=nil{t.Fatal(e)}
+ bill:=SpaceWebBilling{HostingBilling:HostingBilling{Balance:42},Status:"active"}
+ if e=db.ConnectSpaceWebBilling(aid,"cipher",bill,now);e!=nil{t.Fatal(e)}
+ got,e:=db.SpaceWebBilling(aid);if e!=nil||!got.Connected||got.BlockDate!=""||got.Balance!=42{t.Fatalf("%+v %v",got,e)}
+ if e=db.QueueHostingAlerts(ctx,now,true);e!=nil{t.Fatal(e)}
+ var n int
+ if e=db.QueryRow("SELECT COUNT(*) FROM telegram_outbox").Scan(&n);e!=nil||n!=0{t.Fatalf("outbox=%d %v",n,e)}
+ tx,e:=db.Begin();if e!=nil{t.Fatal(e)}
+ lines,e:=hostingReportLines(ctx,tx,now);tx.Rollback()
+ if e!=nil||!strings.Contains(strings.Join(lines,"\n"),"срок API неизвестен"){t.Fatalf("%v %v",lines,e)}
+ c,e:=db.SpaceWebCredential(aid);if e!=nil{t.Fatal(e)}
+ bill.BlockDate="2026-12-24"
+ if e=db.SaveSpaceWebRefresh(c,bill,now.Add(time.Hour),false);e!=nil{t.Fatal(e)}
+ if e=db.QueueHostingAlerts(ctx,now.Add(time.Hour),true);e!=nil{t.Fatal(e)}
+ if e=db.QueryRow("SELECT COUNT(*) FROM telegram_outbox").Scan(&n);e!=nil||n!=1{t.Fatalf("outbox=%d %v",n,e)}
+ bill.BlockDate=""
+ if e=db.SaveSpaceWebRefresh(c,bill,now.Add(2*time.Hour),false);e!=nil{t.Fatal(e)}
+ if e=db.QueueHostingAlerts(ctx,now.Add(2*time.Hour),true);e!=nil{t.Fatal(e)}
+ if e=db.QueryRow("SELECT COUNT(*) FROM telegram_outbox").Scan(&n);e!=nil||n!=1{t.Fatalf("outbox=%d %v",n,e)}
+}
