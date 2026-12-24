@@ -161,7 +161,7 @@ func(d *DB) QueueHostingAlerts(ctx context.Context,now time.Time,relay bool)erro
 }
 
 func spaceWebExpiryLabel(v hostingExpiry)string{
- status:=v.Status;if status=="test"{status="тестовый"}
+ status:=v.Status;if status=="test"{status="тестовый"}else if status==""{status="не сообщён API"}
  return fmt.Sprintf("прогноз блокировки SpaceWeb: %s; %d дн. (на момент проверки); баланс %.2f ₽; статус: %s",notificationDate(v.Date),v.Days,v.Balance,status)
 }
 
