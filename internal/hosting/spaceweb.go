@@ -75,15 +75,47 @@ func(s *SpaceWeb) Account(ctx context.Context,token string)(SpaceWebInfo,error){
  var v struct{
   Balance struct{Real json.RawMessage `json:"real_balance"`;Bonus json.RawMessage `json:"bonus_balance"`} `json:"balance"`
   Status string `json:"status"`
-  Block struct{Date string `json:"days_date"`;Days json.RawMessage `json:"days"`} `json:"blockInfo"`
+  Block json.RawMessage `json:"blockInfo"`
+ }
+ // The provider documents an array envelope but existing accounts return an object.
+ raw=bytes.TrimSpace(raw)
+ if len(raw)>0&&raw[0]=='['{
+  var items []json.RawMessage
+  if json.Unmarshal(raw,&items)!=nil||len(items)!=1{return SpaceWebInfo{},errors.New("invalid SpaceWeb billing response")}
+  raw=items[0]
  }
  if json.Unmarshal(raw,&v)!=nil{return SpaceWebInfo{},errors.New("invalid SpaceWeb billing response")}
- balance,e:=number(v.Balance.Real);days,e2:=number(v.Block.Days)
- date,e3:=time.Parse("02.01.2006",v.Block.Date)
- if e!=nil||e2!=nil||e3!=nil||days!=math.Trunc(days)||days < -365000||days>365000||strings.TrimSpace(v.Status)==""{return SpaceWebInfo{},errors.New("invalid SpaceWeb billing fields")}
- info:=SpaceWebInfo{Balance:balance,Status:v.Status,BlockDate:date.Format("2006-01-02"),DaysToBlock:int(days)}
+ balance,e:=number(v.Balance.Real)
+ if e!=nil||strings.TrimSpace(v.Status)==""{return SpaceWebInfo{},errors.New("invalid SpaceWeb billing fields")}
+ info:=SpaceWebInfo{Balance:balance,Status:v.Status}
+ info.BlockDate,info.DaysToBlock,e=spaceWebDeadline(v.Block)
+ if e!=nil{return SpaceWebInfo{},e}
  if len(v.Balance.Bonus)>0&&string(v.Balance.Bonus)!="null"{b,e:=number(v.Balance.Bonus);if e!=nil{return SpaceWebInfo{},errors.New("invalid SpaceWeb bonus balance")};info.BonusBalance=&b}
  return info,nil
+}
+
+// An empty or unfamiliar array is not a forecast. Never infer zero days
+// from it; a singleton object with explicit valid fields is unambiguous.
+func spaceWebDeadline(raw json.RawMessage)(string,int,error){
+ raw=bytes.TrimSpace(raw)
+ if len(raw)==0||bytes.Equal(raw,[]byte("null")){return "",0,nil}
+ if raw[0]=='['{
+  var items []json.RawMessage
+  if json.Unmarshal(raw,&items)!=nil{return "",0,errors.New("invalid SpaceWeb billing fields")}
+  if len(items)!=1{return "",0,nil}
+  item:=bytes.TrimSpace(items[0])
+  if len(item)==0||item[0]!='{'{return "",0,nil}
+  var fields map[string]json.RawMessage
+  if json.Unmarshal(item,&fields)!=nil||fields["days_date"]==nil||fields["days"]==nil{return "",0,nil}
+  raw=item
+ }
+ var b struct{Date string `json:"days_date"`;Days json.RawMessage `json:"days"`}
+ if json.Unmarshal(raw,&b)!=nil{return "",0,errors.New("invalid SpaceWeb billing fields")}
+ if b.Date==""&&(len(b.Days)==0||bytes.Equal(b.Days,[]byte("null"))){return "",0,nil}
+ days,e:=number(b.Days)
+ date,e2:=time.Parse("02.01.2006",b.Date)
+ if e!=nil||e2!=nil||days!=math.Trunc(days)||days < -365000||days>365000{return "",0,errors.New("invalid SpaceWeb billing fields")}
+ return date.Format("2006-01-02"),int(days),nil
 }
 
 // Technical domain listing only. Custom domains and pagination semantics
