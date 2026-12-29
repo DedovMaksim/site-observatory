@@ -1,4 +1,4 @@
 // Package version holds the application version.
 package version
 
-const Current = "v0.12.1"
+const Current = "v0.12.2"

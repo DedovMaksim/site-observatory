@@ -4,6 +4,7 @@ import (
  "context"
  "database/sql"
  "fmt"
+ "strings"
 
  "example.com/site-observatory/internal/pageaudit"
 )
@@ -73,9 +74,16 @@ func savePageLinks(ctx context.Context, tx *sql.Tx, id int64, v PageAuditResult)
  response_url=excluded.response_url,observed_at=excluded.observed_at,fresh=1,truncated=excluded.truncated,link_count=excluded.link_count`,
  id,v.URL,v.Links.ResponseURL,v.CheckedAt,truncated,len(links))
  if err != nil { return err }
- if _,err = tx.ExecContext(ctx,`DELETE FROM page_link_edges WHERE monitor_id=? AND source_url=?`,id,v.URL); err != nil { return err }
+ // Delete only removed destinations: unchanged edges keep probe state.
+ deleteSQL := `DELETE FROM page_link_edges WHERE monitor_id=? AND source_url=?`
+ args := []any{id,v.URL}
+ if len(links)>0 {
+  deleteSQL += " AND target_url NOT IN ("+strings.TrimSuffix(strings.Repeat("?,",len(links)),",")+")"
+  for _,link:=range links{args=append(args,link.URL)}
+ }
+ if _,err=tx.ExecContext(ctx,deleteSQL,args...);err!=nil{return err}
  if len(links)==0 { return nil }
- stmt,err := tx.PrepareContext(ctx,`INSERT INTO page_link_edges(monitor_id,source_url,target_url,anchor,internal) VALUES(?,?,?,?,?)`)
+ stmt,err := tx.PrepareContext(ctx,`INSERT INTO page_link_edges(monitor_id,source_url,target_url,anchor,internal) VALUES(?,?,?,?,?) ON CONFLICT(monitor_id,source_url,target_url) DO UPDATE SET anchor=excluded.anchor,internal=excluded.internal WHERE anchor<>excluded.anchor OR internal<>excluded.internal`)
  if err != nil { return err }
  defer stmt.Close()
  for _, link := range links {
