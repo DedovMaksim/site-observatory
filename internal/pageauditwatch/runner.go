@@ -50,13 +50,19 @@ func(r *Runner) tick(ctx context.Context){
   code,body,headers,finalURL:=trace.Status,trace.Body,trace.Header,trace.FinalURL
   cancel()
   if ctx.Err()!=nil{return}
-  result:=storage.PageAuditResult{URL:item.URL,Status:code,Redirects:redirects}
+  result:=storage.PageAuditResult{URL:item.URL,Status:code,Redirects:redirects,LinkSiteURL:item.SiteURL}
   if e!=nil {
    result.Error=e.Error()
    if len(result.Error)>400{result.Error=result.Error[:400]}
   }else{
    result.IsHTML=strings.Contains(strings.ToLower(headers.Get("Content-Type")),"text/html")
-   meta:=pageaudit.ParseSEO(body,headers)
+   var meta pageaudit.SEO
+   if result.IsHTML && code>=200 && code<300 && strings.TrimSpace(body)!="" {
+    meta=pageaudit.ParseSEOWithLinks(body,headers,item.SiteURL,finalURL)
+    result.Links=meta.Links
+   }else{
+    meta=pageaudit.ParseSEO(body,headers)
+   }
    result.Title=meta.Title
    result.Canonical=meta.Canonical
    result.Robots=meta.Robots

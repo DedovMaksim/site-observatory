@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.12.1 — Link inventory (foundation)
+
+- Collect internal and external HTTP(S) links from HTML already fetched by the opt-in sitemap page audit. Resolve relative links against the final response URL and HTML base, normalize destinations, retain one representative anchor and deduplicate per source page. Same-host classification matches the existing sitemap policy.
+- Store source/target relationships with a freshness and truncation marker in additive SQLite tables. Failed observations preserve the last inventory as stale; successful empty pages clear it. Removing sitemap sources or changing the monitored URL removes their inventory.
+- Bound collection to 200 destinations and 32 KiB of URL/anchor text per page, 100,000 source-target edges per monitor. Long and unsupported references are not fetched. Only static HTML navigation links are covered.
+- No new HTTP requests, schedule, interface, link-status checks, REST/MCP methods or notifications in this foundation patch. Existing page audit remains the opt-in control. Tests cover extraction, storage lifecycle and integration with the existing fetch.
+
 ## v0.11.3 — SpaceWeb missing account status
 
 - Accept the observed live SpaceWeb billing shape: numeric balances, an empty `blockInfo` array and an empty account status. Show unknown account status explicitly; do not infer active/blocked status or an expiry date. Keep manual reminders and known-date alerts unchanged.
