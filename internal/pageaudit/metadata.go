@@ -18,6 +18,7 @@ type HTMLCanonical struct {
 const maxHTMLCanonicals = 32
 
 type SEO struct {
+ Links *LinkSnapshot
  MetaRobots MetaRobotsResult
  HeaderRobots HeaderRobots
  HeaderCanonicals HeaderCanonicalResult
@@ -102,6 +103,15 @@ func headingText(n *html.Node) string {
 // ParseSEO extracts metadata from the HTML5 document tree without executing JS.
 // Only actual HTML elements are considered, not comments or template contents.
 func ParseSEO(body string, header http.Header) SEO {
+ return parseSEO(body, header, "", "")
+}
+
+// ParseSEOWithLinks collects link inventory using the same HTML parse as SEO.
+func ParseSEOWithLinks(body string, header http.Header, siteURL, responseURL string) SEO {
+ return parseSEO(body, header, siteURL, responseURL)
+}
+
+func parseSEO(body string, header http.Header, siteURL, responseURL string) SEO {
 	s := SEO{HeaderCanonicals: ParseCanonicalLinks(header), HeaderRobots: ParseHeaderRobots(header)}
 	var robots []string
 	doc, err := html.Parse(strings.NewReader(body))
@@ -195,6 +205,9 @@ func ParseSEO(body string, header http.Header) SEO {
 			}
 		}
 		visit(doc)
+  if siteURL != "" && responseURL != "" {
+   s.Links = collectPageLinks(doc, siteURL, responseURL, s.HTMLBaseHref)
+  }
 	}
 	if x := header.Values("X-Robots-Tag"); len(x) > 0 {
 		robots = append(robots, "X-Robots-Tag: "+strings.Join(x, ", "))

@@ -6,6 +6,8 @@ import (
  "errors"
  "strings"
  "time"
+
+ "example.com/site-observatory/internal/pageaudit"
 )
 
 type PageAuditConfig struct{
@@ -27,6 +29,8 @@ type PageAuditResult struct{
  ExtendedKnown bool
  Indexability *PageIndexability
  Redirects *PageRedirectSnapshot
+ LinkSiteURL string `json:"-"`
+ Links *pageaudit.LinkSnapshot `json:"-"`
  Description,H1 string
  DescriptionCount,DescriptionLength int
  HeadingCounts [6]int
@@ -240,6 +244,7 @@ func(d *DB) savePageAudit(ctx context.Context,id int64,v PageAuditResult,manualI
  if err=savePageAuditExtended(ctx,tx,id,v);err!=nil{return err}
  if err=savePageIndexability(ctx,tx,id,v);err!=nil{return err}
  if err=savePageRedirects(ctx,tx,id,v);err!=nil{return err}
+ if err=savePageLinks(ctx,tx,id,v);err!=nil{return err}
  if err=updatePageAlerts(ctx,tx,id,old,v,baseline,time.Now().UTC());err!=nil{return err}
  if !baseline {
   events:=[][2]string{}
