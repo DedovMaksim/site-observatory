@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.12.2 — Link checker foundation
+
+- Add HTTP HEAD checks with bounded Range GET verification for missing or unsupported HEAD responses, redirect tracing, loop/limit detection and distinct HTTP, rate-limit, restricted, transport and blocked outcomes.
+- Block unsafe schemes, userinfo, nonstandard ports, special-use/private addresses and mixed DNS answers at each dial; pin validated addresses and disable proxies. Cross-host redirects and external link targets require explicit opt-in.
+- Persist one latest result per distinct target and monitor. Confirm 404/410 only after a second missing observation at least 10 minutes later; temporary and restricted responses are not broken links. Keep existing results for unchanged links and remove them when the last source disappears.
+- Expose sequential, bounded batches of up to five eligible targets, with no background worker started yet. UI and scheduling are future patches; production sends no new requests in this version. Tests use synthetic HTTP transports and temporary SQLite databases.
+
 ## v0.12.1 — Link inventory (foundation)
 
 - Collect internal and external HTTP(S) links from HTML already fetched by the opt-in sitemap page audit. Resolve relative links against the final response URL and HTML base, normalize destinations, retain one representative anchor and deduplicate per source page. Same-host classification matches the existing sitemap policy.
